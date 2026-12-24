@@ -15,7 +15,7 @@ public:
   void DestroyPipeline();
   void Shutdown();
   void Record(VkCommandBuffer commands, VkExtent2D extent, VkExtent2D canvas,
-        std::span<const Sprite> sprites) const;
+              const SpriteScene& scene) const;
 
 private:
   struct Texture {

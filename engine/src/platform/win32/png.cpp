@@ -1,6 +1,7 @@
 #include <sunny/png.hpp>
 
-#include <windows.h>
+#include "platform/win32/com.hpp"
+
 #include <wincodec.h>
 
 #include <cstdio>
@@ -9,20 +10,6 @@
 
 namespace sunny {
 namespace {
-
-struct ComApartment {
-  HRESULT result = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
-
-  ~ComApartment() {
-    if (SUCCEEDED(result)) {
-      CoUninitialize();
-    }
-  }
-};
-
-struct ComRelease {
-  void operator()(IUnknown* object) const { object->Release(); }
-};
 
 bool CheckPng(HRESULT result, const std::filesystem::path& path) {
   if (SUCCEEDED(result)) {

@@ -17,8 +17,11 @@ foreach(stage IN ITEMS vert frag)
 endforeach()
 
 add_library(sunny_engine STATIC
+  src/graphics/geometry.cpp
   src/platform/win32/application.cpp
+  src/platform/win32/input.cpp
   src/platform/win32/png.cpp
+  src/platform/win32/text.cpp
   src/graphics/vulkan/surface.cpp
   src/graphics/vulkan/presenter.cpp
   src/graphics/vulkan/sprite_renderer.cpp
@@ -29,7 +32,7 @@ target_compile_features(sunny_engine PUBLIC cxx_std_20)
 target_compile_definitions(sunny_engine PRIVATE
   WIN32_LEAN_AND_MEAN NOMINMAX VK_USE_PLATFORM_WIN32_KHR
 )
-target_link_libraries(sunny_engine PRIVATE Vulkan::Vulkan user32 ole32 windowscodecs)
+target_link_libraries(sunny_engine PRIVATE Vulkan::Vulkan user32 ole32 windowscodecs dwrite d2d1)
 
 add_executable(sunny_demo demo/main.cpp)
 target_link_libraries(sunny_demo PRIVATE sunny_engine)

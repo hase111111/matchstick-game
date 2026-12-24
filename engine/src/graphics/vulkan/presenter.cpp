@@ -289,7 +289,7 @@ void VulkanPresenter::record_frame(const Frame& frame) const {
   pass.pClearValues = &background;
   vkCmdBeginRenderPass(commands_, &pass, VK_SUBPASS_CONTENTS_INLINE);
 
-  sprites_.Record(commands_, extent_, canvas_, scene_.sprites);
+  sprites_.Record(commands_, extent_, canvas_, scene_);
   vkCmdEndRenderPass(commands_);
 }
 

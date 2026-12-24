@@ -1,5 +1,7 @@
 #include "sprite_renderer.hpp"
 
+#include "graphics/canvas_viewport.hpp"
+
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
@@ -22,8 +24,12 @@ struct Transform {
   float canvas[2];
   float angle;
   float opacity;
+  float vertices[3][2];
+  uint32_t solid;
+  alignas(16) float tint[4];
 };
-static_assert(sizeof(Transform) == 32);
+static_assert(offsetof(Transform, tint) == 64);
+static_assert(sizeof(Transform) == 80);
 
 constexpr VkShaderStageFlags transform_stages = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
 
@@ -81,13 +87,20 @@ bool SpriteRenderer::Initialize(VkPhysicalDevice physical, VkDevice device, VkQu
       return false;
     }
   }
-  if (textures.size() > std::numeric_limits<uint32_t>::max()) {
+  if (textures.size() >= std::numeric_limits<uint32_t>::max()) {
     std::fputs("Too many sprite textures for the Vulkan descriptor pool.\n", stderr);
     return false;
   }
-  textures_.resize(textures.size());
+  textures_.resize(std::max(size_t{1}, textures.size()));
   for (size_t index = 0; index < textures.size(); ++index) {
     if (!Upload(physical, queue, commands, textures[index], textures_[index])) {
+      return false;
+    }
+  }
+  if (textures.empty()) {
+    // The shared pipeline also supports scenes that only draw solid geometry.
+    constexpr uint8_t white[]{255, 255, 255, 255};
+    if (!Upload(physical, queue, commands, {1, 1, white}, textures_.front())) {
       return false;
     }
   }
@@ -327,25 +340,46 @@ bool SpriteRenderer::CreatePipeline(VkRenderPass pass) {
 }
 
 void SpriteRenderer::Record(VkCommandBuffer commands, VkExtent2D extent, VkExtent2D canvas,
-              std::span<const Sprite> sprites) const {
-  const float scale = std::min(static_cast<float>(extent.width) / canvas.width,
-                 static_cast<float>(extent.height) / canvas.height);
-  const float width = canvas.width * scale;
-  const float height = canvas.height * scale;
-  const VkViewport viewport{(extent.width - width) / 2, (extent.height - height) / 2, width, height, 0, 1};
+                            const SpriteScene& scene) const {
+  const auto fit = FitCanvas(extent.width, extent.height, canvas.width, canvas.height);
+  const VkViewport viewport{fit.x, fit.y, fit.width, fit.height, 0, 1};
   const VkRect2D scissor{{0, 0}, extent};
   vkCmdSetViewport(commands, 0, 1, &viewport);
   vkCmdSetScissor(commands, 0, 1, &scissor);
   vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_);
-  for (const Sprite& sprite : sprites) {
+  const float canvas_width = static_cast<float>(canvas.width);
+  const float canvas_height = static_cast<float>(canvas.height);
+  if (!scene.triangles.empty()) {
+    vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_layout_,
+                            0, 1, &textures_.front().descriptor, 0, nullptr);
+    for (const Triangle& triangle : scene.triangles) {
+      Transform transform{};
+      transform.canvas[0] = canvas_width;
+      transform.canvas[1] = canvas_height;
+      const Point points[]{triangle.a, triangle.b, triangle.c};
+      for (size_t index = 0; index < 3; ++index) {
+        transform.vertices[index][0] = points[index].x;
+        transform.vertices[index][1] = points[index].y;
+      }
+      transform.solid = 1;
+      transform.tint[0] = triangle.color.red;
+      transform.tint[1] = triangle.color.green;
+      transform.tint[2] = triangle.color.blue;
+      transform.tint[3] = triangle.color.alpha;
+      vkCmdPushConstants(commands, pipeline_layout_, transform_stages, 0, sizeof(transform), &transform);
+      vkCmdDraw(commands, 3, 1, 0, 0);
+    }
+  }
+  for (const Sprite& sprite : scene.sprites) {
     const Texture& texture = textures_[sprite.texture_index];
     vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_layout_,
                             0, 1, &texture.descriptor, 0, nullptr);
     const Transform transform{
       {sprite.x, sprite.y},
       {texture.size.width * sprite.scale_x, texture.size.height * sprite.scale_y},
-      {static_cast<float>(canvas.width), static_cast<float>(canvas.height)},
+      {canvas_width, canvas_height},
       sprite.rotation_radians, std::clamp(sprite.opacity, 0.0f, 1.0f),
+      {}, 0, {},
     };
     vkCmdPushConstants(commands, pipeline_layout_, transform_stages, 0, sizeof(transform), &transform);
     vkCmdDraw(commands, 4, 1, 0, 0);
