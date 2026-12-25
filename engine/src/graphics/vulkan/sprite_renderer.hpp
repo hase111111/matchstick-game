@@ -7,6 +7,11 @@
 
 namespace sunny {
 
+struct SpriteScene {
+  std::span<const Sprite> sprites;
+  std::span<const Triangle> triangles;
+};
+
 class SpriteRenderer {
 public:
   bool Initialize(VkPhysicalDevice physical, VkDevice device, VkQueue queue,

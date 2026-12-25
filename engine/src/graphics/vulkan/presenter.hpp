@@ -16,6 +16,7 @@ public:
   VulkanPresenter& operator=(const VulkanPresenter&) = delete;
 
   bool initialize();
+  bool load_textures(std::span<const TextureView> textures);
   bool draw(VkExtent2D size);
   uint64_t presented_frames() const { return presented_frames_; }
 

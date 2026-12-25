@@ -27,12 +27,4 @@ struct Sprite {
   std::size_t texture_index = 0;
 };
 
-struct SpriteScene {
-  std::span<const TextureView> textures;
-  // Later sprites are drawn over earlier sprites.
-  std::span<const Sprite> sprites;
-  // Geometry is drawn in order, behind the sprites.
-  std::span<const Triangle> triangles{};
-};
-
 }  // namespace sunny

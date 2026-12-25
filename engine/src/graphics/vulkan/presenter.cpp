@@ -119,8 +119,11 @@ bool VulkanPresenter::initialize() {
   fence_info.flags = VK_FENCE_CREATE_SIGNALED_BIT;
   return check(vkAllocateCommandBuffers(device_, &command_info, &commands_), "Allocating command buffer") &&
        check(vkCreateSemaphore(device_, &semaphore_info, nullptr, &acquired_), "Creating acquire semaphore") &&
-       check(vkCreateFence(device_, &fence_info, nullptr, &submitted_), "Creating submit fence") &&
-       sprites_.Initialize(physical_device_, device_, queue_, commands_, scene_.textures);
+       check(vkCreateFence(device_, &fence_info, nullptr, &submitted_), "Creating submit fence");
+}
+
+bool VulkanPresenter::load_textures(std::span<const TextureView> textures) {
+  return sprites_.Initialize(physical_device_, device_, queue_, commands_, textures);
 }
 
 void VulkanPresenter::destroy_swapchain() {
