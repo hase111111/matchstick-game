@@ -73,38 +73,37 @@ struct StagingBuffer {
 }  // namespace
 
 bool SpriteRenderer::Initialize(VkPhysicalDevice physical, VkDevice device, VkQueue queue,
-                                VkCommandBuffer commands, std::span<const TextureView> textures) {
+                                VkCommandBuffer commands) {
   device_ = device;
-  VkPhysicalDeviceProperties properties{};
-  vkGetPhysicalDeviceProperties(physical, &properties);
-  const uint32_t limit = properties.limits.maxImageDimension2D;
-  for (const TextureView& source : textures) {
-    const uint64_t pixels = static_cast<uint64_t>(source.width) * source.height;
-    if (source.width == 0 || source.height == 0 || source.width > limit ||
-        source.height > limit || pixels > std::numeric_limits<size_t>::max() / 4 ||
-        source.pixels.size() != pixels * 4) {
-      std::fputs("Invalid RGBA8 sprite texture dimensions or pixel size.\n", stderr);
-      return false;
+  constexpr uint8_t white[]{255, 255, 255, 255};
+  return CreateDescriptors() && CreateTexture(physical, queue, commands, {1, 1, white}, white_);
+}
+
+bool SpriteRenderer::Prepare(VkPhysicalDevice physical, VkQueue queue, VkCommandBuffer commands,
+                             std::span<const DrawCommand> draws) {
+  // プレゼンターが直前の描画の完了を待ってから呼び出す。
+  for (auto it = textures_.begin(); it != textures_.end();) {
+    if (it->second.source.expired()) {
+      DestroyTexture(it->second);
+      it = textures_.erase(it);
+    } else {
+      ++it;
     }
   }
-  if (textures.size() >= std::numeric_limits<uint32_t>::max()) {
-    std::fputs("Too many sprite textures for the Vulkan descriptor pool.\n", stderr);
-    return false;
-  }
-  textures_.resize(std::max(size_t{1}, textures.size()));
-  for (size_t index = 0; index < textures.size(); ++index) {
-    if (!Upload(physical, queue, commands, textures[index], textures_[index])) {
-      return false;
+  for (const DrawCommand& draw : draws) {
+    const auto* texture = std::get_if<TextureDraw>(&draw);
+    if (!texture) {
+      continue;
+    }
+    auto [it, inserted] = textures_.try_emplace(texture->image.get());
+    if (inserted) {
+      it->second.source = texture->image;
+      if (!CreateTexture(physical, queue, commands, texture->image->View(), it->second)) {
+        return false;
+      }
     }
   }
-  if (textures.empty()) {
-    // The shared pipeline also supports scenes that only draw solid geometry.
-    constexpr uint8_t white[]{255, 255, 255, 255};
-    if (!Upload(physical, queue, commands, {1, 1, white}, textures_.front())) {
-      return false;
-    }
-  }
-  return CreateDescriptors();
+  return true;
 }
 
 bool SpriteRenderer::Upload(VkPhysicalDevice physical, VkQueue queue, VkCommandBuffer commands,
@@ -156,7 +155,8 @@ bool SpriteRenderer::Upload(VkPhysicalDevice physical, VkQueue queue, VkCommandB
   VkCommandBufferBeginInfo begin{};
   begin.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
   begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
-  if (!Check(vkBeginCommandBuffer(commands, &begin), "Beginning texture upload")) {
+  if (!Check(vkResetCommandBuffer(commands, 0), "Resetting texture upload commands") ||
+      !Check(vkBeginCommandBuffer(commands, &begin), "Beginning texture upload")) {
     return false;
   }
   VkImageMemoryBarrier barrier{};
@@ -215,42 +215,6 @@ bool SpriteRenderer::CreateDescriptors() {
   if (!Check(vkCreateDescriptorSetLayout(device_, &layout_info, nullptr, &descriptor_layout_), "Creating sprite descriptor layout")) {
     return false;
   }
-  const uint32_t capacity = std::max(1u, static_cast<uint32_t>(textures_.size()));
-  const VkDescriptorPoolSize pool_size{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, capacity};
-  VkDescriptorPoolCreateInfo pool_info{};
-  pool_info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
-  pool_info.maxSets = capacity;
-  pool_info.poolSizeCount = 1;
-  pool_info.pPoolSizes = &pool_size;
-  if (!Check(vkCreateDescriptorPool(device_, &pool_info, nullptr, &descriptors_), "Creating sprite descriptor pool")) {
-    return false;
-  }
-  VkDescriptorSetAllocateInfo alloc{};
-  alloc.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
-  alloc.descriptorPool = descriptors_;
-  alloc.descriptorSetCount = 1;
-  alloc.pSetLayouts = &descriptor_layout_;
-  for (Texture& texture : textures_) {
-    VkImageViewCreateInfo view_info{};
-    view_info.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
-    view_info.image = texture.image;
-    view_info.viewType = VK_IMAGE_VIEW_TYPE_2D;
-    view_info.format = texture_format;
-    view_info.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
-    if (!Check(vkCreateImageView(device_, &view_info, nullptr, &texture.view), "Creating texture view") ||
-        !Check(vkAllocateDescriptorSets(device_, &alloc, &texture.descriptor), "Allocating sprite descriptor")) {
-      return false;
-    }
-    const VkDescriptorImageInfo image_info{sampler_, texture.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
-    VkWriteDescriptorSet write{};
-    write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-    write.dstSet = texture.descriptor;
-    write.descriptorCount = 1;
-    write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    write.pImageInfo = &image_info;
-    vkUpdateDescriptorSets(device_, 1, &write, 0, nullptr);
-  }
-
   const VkPushConstantRange constants{transform_stages, 0, sizeof(Transform)};
   VkPipelineLayoutCreateInfo pipeline_info{};
   pipeline_info.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
@@ -259,6 +223,55 @@ bool SpriteRenderer::CreateDescriptors() {
   pipeline_info.pushConstantRangeCount = 1;
   pipeline_info.pPushConstantRanges = &constants;
   return Check(vkCreatePipelineLayout(device_, &pipeline_info, nullptr, &pipeline_layout_), "Creating sprite pipeline layout");
+}
+
+bool SpriteRenderer::CreateTexture(VkPhysicalDevice physical, VkQueue queue, VkCommandBuffer commands,
+                                   TextureView source, Texture& texture) {
+  VkPhysicalDeviceProperties properties{};
+  vkGetPhysicalDeviceProperties(physical, &properties);
+  const auto limit = properties.limits.maxImageDimension2D;
+  const uint64_t pixels = static_cast<uint64_t>(source.width) * source.height;
+  if (pixels == 0 || source.width > limit || source.height > limit ||
+      pixels > std::numeric_limits<size_t>::max() / 4 || source.pixels.size() != pixels * 4) {
+    std::fputs("Invalid RGBA8 sprite texture dimensions or pixel size.\n", stderr);
+    return false;
+  }
+  if (!Upload(physical, queue, commands, source, texture)) {
+    return false;
+  }
+  VkImageViewCreateInfo view{};
+  view.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
+  view.image = texture.image;
+  view.viewType = VK_IMAGE_VIEW_TYPE_2D;
+  view.format = texture_format;
+  view.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+  const VkDescriptorPoolSize pool_size{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1};
+  VkDescriptorPoolCreateInfo pool{};
+  pool.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
+  pool.maxSets = 1;
+  pool.poolSizeCount = 1;
+  pool.pPoolSizes = &pool_size;
+  if (!Check(vkCreateImageView(device_, &view, nullptr, &texture.view), "Creating texture view") ||
+      !Check(vkCreateDescriptorPool(device_, &pool, nullptr, &texture.pool), "Creating texture descriptor pool")) {
+    return false;
+  }
+  VkDescriptorSetAllocateInfo alloc{};
+  alloc.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
+  alloc.descriptorPool = texture.pool;
+  alloc.descriptorSetCount = 1;
+  alloc.pSetLayouts = &descriptor_layout_;
+  if (!Check(vkAllocateDescriptorSets(device_, &alloc, &texture.descriptor), "Allocating texture descriptor")) {
+    return false;
+  }
+  const VkDescriptorImageInfo image{sampler_, texture.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+  VkWriteDescriptorSet write{};
+  write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+  write.dstSet = texture.descriptor;
+  write.descriptorCount = 1;
+  write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+  write.pImageInfo = &image;
+  vkUpdateDescriptorSets(device_, 1, &write, 0, nullptr);
+  return true;
 }
 
 bool SpriteRenderer::CreatePipeline(VkRenderPass pass) {
@@ -340,7 +353,7 @@ bool SpriteRenderer::CreatePipeline(VkRenderPass pass) {
 }
 
 void SpriteRenderer::Record(VkCommandBuffer commands, VkExtent2D extent, VkExtent2D canvas,
-                            const SpriteScene& scene) const {
+                            std::span<const DrawCommand> draws) const {
   const auto fit = FitCanvas(extent.width, extent.height, canvas.width, canvas.height);
   const VkViewport viewport{fit.x, fit.y, fit.width, fit.height, 0, 1};
   const VkRect2D scissor{{0, 0}, extent};
@@ -349,36 +362,38 @@ void SpriteRenderer::Record(VkCommandBuffer commands, VkExtent2D extent, VkExten
   vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_);
   const float canvas_width = static_cast<float>(canvas.width);
   const float canvas_height = static_cast<float>(canvas.height);
-  if (!scene.triangles.empty()) {
-    vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_layout_,
-                            0, 1, &textures_.front().descriptor, 0, nullptr);
-    for (const Triangle& triangle : scene.triangles) {
+  for (const DrawCommand& draw : draws) {
+    if (const auto* triangle = std::get_if<Triangle>(&draw)) {
+      vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_layout_,
+                              0, 1, &white_.descriptor, 0, nullptr);
       Transform transform{};
       transform.canvas[0] = canvas_width;
       transform.canvas[1] = canvas_height;
-      const Point points[]{triangle.a, triangle.b, triangle.c};
+      const Point points[]{triangle->a, triangle->b, triangle->c};
       for (size_t index = 0; index < 3; ++index) {
         transform.vertices[index][0] = points[index].x;
         transform.vertices[index][1] = points[index].y;
       }
       transform.solid = 1;
-      transform.tint[0] = triangle.color.red;
-      transform.tint[1] = triangle.color.green;
-      transform.tint[2] = triangle.color.blue;
-      transform.tint[3] = triangle.color.alpha;
+      transform.tint[0] = triangle->color.red;
+      transform.tint[1] = triangle->color.green;
+      transform.tint[2] = triangle->color.blue;
+      transform.tint[3] = triangle->color.alpha;
       vkCmdPushConstants(commands, pipeline_layout_, transform_stages, 0, sizeof(transform), &transform);
       vkCmdDraw(commands, 3, 1, 0, 0);
+      continue;
     }
-  }
-  for (const Sprite& sprite : scene.sprites) {
-    const Texture& texture = textures_[sprite.texture_index];
+
+    const auto& image = std::get<TextureDraw>(draw);
+    const auto& placement = image.placement;
+    const Texture& texture = textures_.at(image.image.get());
     vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_layout_,
                             0, 1, &texture.descriptor, 0, nullptr);
     const Transform transform{
-      {sprite.x, sprite.y},
-      {texture.size.width * sprite.scale_x, texture.size.height * sprite.scale_y},
+      {placement.x, placement.y},
+      {texture.size.width * placement.scale_x, texture.size.height * placement.scale_y},
       {canvas_width, canvas_height},
-      sprite.rotation_radians, std::clamp(sprite.opacity, 0.0f, 1.0f),
+      placement.rotation_radians, std::clamp(placement.opacity, 0.0f, 1.0f),
       {}, 0, {},
     };
     vkCmdPushConstants(commands, pipeline_layout_, transform_stages, 0, sizeof(transform), &transform);
@@ -393,17 +408,22 @@ void SpriteRenderer::DestroyPipeline() {
   }
 }
 
+void SpriteRenderer::DestroyTexture(const Texture& texture) {
+  vkDestroyDescriptorPool(device_, texture.pool, nullptr);
+  vkDestroyImageView(device_, texture.view, nullptr);
+  vkDestroyImage(device_, texture.image, nullptr);
+  vkFreeMemory(device_, texture.memory, nullptr);
+}
+
 void SpriteRenderer::Shutdown() {
   if (device_) {
+    for (const auto& entry : textures_) {
+      DestroyTexture(entry.second);
+    }
+    DestroyTexture(white_);
     vkDestroyPipelineLayout(device_, pipeline_layout_, nullptr);
-    vkDestroyDescriptorPool(device_, descriptors_, nullptr);
     vkDestroyDescriptorSetLayout(device_, descriptor_layout_, nullptr);
     vkDestroySampler(device_, sampler_, nullptr);
-    for (const Texture& texture : textures_) {
-      vkDestroyImageView(device_, texture.view, nullptr);
-      vkDestroyImage(device_, texture.image, nullptr);
-      vkFreeMemory(device_, texture.memory, nullptr);
-    }
   }
 }
 

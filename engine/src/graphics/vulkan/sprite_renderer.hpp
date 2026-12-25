@@ -1,45 +1,47 @@
 #pragma once
 
-#include <sunny/sprite.hpp>
+#include "graphics/draw_context.hpp"
 #include <vulkan/vulkan.h>
 
-#include <vector>
+#include <unordered_map>
 
 namespace sunny {
-
-struct SpriteScene {
-  std::span<const Sprite> sprites;
-  std::span<const Triangle> triangles;
-};
 
 class SpriteRenderer {
 public:
   bool Initialize(VkPhysicalDevice physical, VkDevice device, VkQueue queue,
-                  VkCommandBuffer commands, std::span<const TextureView> textures);
+                  VkCommandBuffer commands);
+  bool Prepare(VkPhysicalDevice physical, VkQueue queue, VkCommandBuffer commands,
+               std::span<const DrawCommand> draws);
   bool CreatePipeline(VkRenderPass pass);
   void DestroyPipeline();
   void Shutdown();
   void Record(VkCommandBuffer commands, VkExtent2D extent, VkExtent2D canvas,
-              const SpriteScene& scene) const;
+              std::span<const DrawCommand> draws) const;
 
 private:
   struct Texture {
+    std::weak_ptr<const PngImage> source;
     VkExtent2D size{};
     VkImage image{};
     VkDeviceMemory memory{};
     VkImageView view{};
+    VkDescriptorPool pool{};
     VkDescriptorSet descriptor{};
   };
 
   bool Upload(VkPhysicalDevice physical, VkQueue queue, VkCommandBuffer commands,
               const TextureView& source, Texture& texture);
   bool CreateDescriptors();
+  bool CreateTexture(VkPhysicalDevice physical, VkQueue queue, VkCommandBuffer commands,
+                      TextureView source, Texture& texture);
+  void DestroyTexture(const Texture& texture);
 
   VkDevice device_{};
-  std::vector<Texture> textures_;
+  std::unordered_map<const PngImage*, Texture> textures_;
+  Texture white_;
   VkSampler sampler_{};
   VkDescriptorSetLayout descriptor_layout_{};
-  VkDescriptorPool descriptors_{};
   VkPipelineLayout pipeline_layout_{};
   VkPipeline pipeline_{};
 };

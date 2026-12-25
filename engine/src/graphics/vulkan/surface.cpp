@@ -13,7 +13,7 @@ VulkanSurface::~VulkanSurface() {
     }
 }
 
-bool VulkanSurface::initialize(HINSTANCE application, HWND window) {
+bool VulkanSurface::Initialize(HINSTANCE application, HWND window) {
     VkApplicationInfo application_info{};
     application_info.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
     application_info.pEngineName = "Sunny Engine";

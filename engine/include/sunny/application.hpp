@@ -1,6 +1,5 @@
-/** @file application.hpp
- *  @copyright Taisei Hasegawa
- */
+//! @file application.hpp
+//! @copyright Taisei Hasegawa
 #pragma once
 
 #include <filesystem>
@@ -10,18 +9,43 @@
 
 #include "input.hpp"
 #include "sprite.hpp"
+#include "text.hpp"
 
 namespace sunny {
 
 class SunnyEngine;
 
-/** @brief エンジンが所有し、実行中に呼び出すゲーム処理。 */
+//! @brief ゲームにテクスチャとフォントの読み込みを提供する。
+class ResourceLoader {
+ public:
+  ResourceLoader(const ResourceLoader&) = delete;
+  ResourceLoader& operator=(const ResourceLoader&) = delete;
+
+  //! @brief PNG を読み込む。GPU への転送は初回描画時に行う。
+  std::optional<std::shared_ptr<Texture>> LoadTexture(const std::filesystem::path& path);
+  //! @brief RGBA8 ピクセルをコピーして描画用画像を作る。
+  std::optional<std::shared_ptr<Texture>> LoadTexture(TextureView texture);
+  //! @brief 文字列を描画するためのフォントを作る。
+  std::optional<std::shared_ptr<Font>> LoadFont(const TextStyle& style);
+
+ private:
+  friend class SunnyEngine;
+  ResourceLoader() = default;
+};
+
+//! @brief エンジンが所有し、実行中に呼び出すゲーム処理。
 class IGameBase {
  public:
   virtual ~IGameBase() = default;
-  virtual bool OnStart(SunnyEngine& engine) = 0;
-  virtual void OnUpdate(const Input& input, double step_seconds) = 0;
-  virtual void OnDraw(SunnyEngine& engine) = 0;
+  //! @brief ゲームを開始する。
+  //! @param resources エンジンが所有し、ゲームインスタンスの破棄が完了するまで有効。
+  virtual bool OnStart(ResourceLoader& resources) = 0;
+  //! @brief 固定時間刻みでゲームを更新する。
+  //! @param resources OnStart に渡されたものと同じローダー。
+  virtual void OnUpdate(const Input& input, double step_seconds, ResourceLoader& resources) = 0;
+  //! @brief この呼び出し中に Draw で記録する。後の Draw は手前に重なる。
+  //! @param draw この OnDraw の呼び出し中だけ有効。呼び出し後に備えて参照を保持しない。
+  virtual void OnDraw(DrawContext& draw) = 0;
 };
 
 struct WindowConfig {
@@ -37,21 +61,15 @@ class SunnyEngine {
   SunnyEngine(const SunnyEngine&) = delete;
   SunnyEngine& operator=(const SunnyEngine&) = delete;
 
-  /** @brief ウィンドウと Vulkan デバイスを初期化する。 */
+  //! @brief ウィンドウと Vulkan デバイスを初期化する。
   bool Initialize(const WindowConfig& config);
-  /** @brief OnStart を呼び、ゲームを一度実行する。 */
+  //! @brief OnStart を呼び、ゲームを一度実行する。
   int Run(bool smoke_test = false);
-
-  /** @brief OnStart 内で PNG を読み込み、描画用のインデックスを返す。 */
-  std::optional<std::size_t> LoadTexture(const std::filesystem::path& path);
-  /** @brief OnStart 内で RGBA8 ピクセルをコピーして登録する。 */
-  std::optional<std::size_t> LoadTexture(TextureView texture);
-  /** @brief OnDraw 内でこのフレームの図形とスプライトを追加する。 */
-  void Submit(std::span<const Sprite> sprites, std::span<const Triangle> triangles = {});
 
  private:
   struct State;
   std::unique_ptr<State> state_;
+  ResourceLoader resources_;
   std::unique_ptr<IGameBase> game_;
 };
 

@@ -12,7 +12,7 @@ public:
     VulkanSurface(const VulkanSurface&) = delete;
     VulkanSurface& operator=(const VulkanSurface&) = delete;
 
-    bool initialize(HINSTANCE application, HWND window);
+    bool Initialize(HINSTANCE application, HWND window);
     VkInstance instance() const { return instance_; }
     VkSurfaceKHR handle() const { return surface_; }
 

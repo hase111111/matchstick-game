@@ -17,6 +17,7 @@ foreach(stage IN ITEMS vert frag)
 endforeach()
 
 add_library(sunny_engine STATIC
+  src/graphics/draw_context.cpp
   src/graphics/geometry.cpp
   src/platform/win32/application.cpp
   src/platform/win32/input.cpp

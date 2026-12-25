@@ -9,15 +9,14 @@ namespace sunny {
 
 class VulkanPresenter {
 public:
-  VulkanPresenter(const VulkanSurface& surface, VkExtent2D canvas, const SpriteScene& scene)
-    : surface_(surface), canvas_(canvas), scene_(scene) {}
+  VulkanPresenter(const VulkanSurface& surface, VkExtent2D canvas)
+    : surface_(surface), canvas_(canvas) {}
   ~VulkanPresenter();
   VulkanPresenter(const VulkanPresenter&) = delete;
   VulkanPresenter& operator=(const VulkanPresenter&) = delete;
 
-  bool initialize();
-  bool load_textures(std::span<const TextureView> textures);
-  bool draw(VkExtent2D size);
+  bool Initialize();
+  bool Draw(VkExtent2D size, std::span<const DrawCommand> draws);
   uint64_t presented_frames() const { return presented_frames_; }
 
 private:
@@ -29,11 +28,10 @@ private:
 
   bool create_swapchain(VkExtent2D size);
   void destroy_swapchain();
-  void record_frame(const Frame& frame) const;
+  void record_frame(const Frame& frame, std::span<const DrawCommand> draws) const;
 
   const VulkanSurface& surface_;
   VkExtent2D canvas_;
-  const SpriteScene& scene_;
   SpriteRenderer sprites_;
   VkPhysicalDevice physical_device_{};
   uint32_t queue_family_{};

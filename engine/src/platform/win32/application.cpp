@@ -1,6 +1,5 @@
-/** @file application.cpp
- *  @copyright Taisei Hasegawa
- */
+//! @file application.cpp
+//! @copyright Taisei Hasegawa
 #include <sunny/application.hpp>
 #include <sunny/png.hpp>
 
@@ -18,9 +17,9 @@
 namespace sunny {
 namespace {
 
-constexpr wchar_t window_class_name[] = L"SunnyEngineWindow";
+constexpr wchar_t kWindowClassName[] = L"SunnyEngineWindow";
 
-LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam) {
+LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam) {
   if (message == WM_NCCREATE) {
     const auto* create = reinterpret_cast<const CREATESTRUCTW*>(lparam);
     SetWindowLongPtrW(window, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(create->lpCreateParams));
@@ -56,16 +55,16 @@ class FixedUpdate {
   double accumulated_ = 0;
 };
 
-bool draw_client(VulkanPresenter& presenter, HWND window) {
+bool DrawClient(VulkanPresenter& presenter, HWND window, std::span<const DrawCommand> draws) {
   RECT client{};
   if (!GetClientRect(window, &client)) {
     std::fprintf(stderr, "GetClientRect failed (%lu).\n", GetLastError());
     return false;
   }
-  return presenter.draw({static_cast<uint32_t>(client.right), static_cast<uint32_t>(client.bottom)});
+  return presenter.Draw({static_cast<uint32_t>(client.right), static_cast<uint32_t>(client.bottom)}, draws);
 }
 
-bool verify_presentation(VulkanPresenter& presenter, const auto& draw) {
+bool VerifyPresentation(VulkanPresenter& presenter, const auto& draw) {
   const auto previous_frames = presenter.presented_frames();
   for (int attempt = 0; attempt < 3; ++attempt) {
     if (!draw()) {
@@ -79,7 +78,7 @@ bool verify_presentation(VulkanPresenter& presenter, const auto& draw) {
   return false;
 }
 
-bool verify_input(HWND window, Win32Input& input, const Sprite& target, const auto& update) {
+bool VerifyInput(HWND window, Win32Input& input, TexturePlacement target, const auto& update) {
   const auto viewport = input.Viewport(window);
   const auto x = std::lround(viewport.x + target.x * viewport.scale);
   const auto y = std::lround(viewport.y + target.y * viewport.scale);
@@ -122,22 +121,25 @@ bool verify_input(HWND window, Win32Input& input, const Sprite& target, const au
   return true;
 }
 
-int run_window(VulkanPresenter& presenter, HWND window, Win32Input& input,
-               const SpriteScene& scene, const auto& update, const auto& draw, bool smoke_test) {
+int RunWindow(VulkanPresenter& presenter, HWND window, Win32Input& input,
+               const std::vector<DrawCommand>& commands, const auto& update, const auto& draw, bool smoke_test) {
   ShowWindow(window, SW_SHOWNORMAL);
   if (smoke_test) {
-    if (!verify_presentation(presenter, draw)) {
+    if (!VerifyPresentation(presenter, draw)) {
       return 1;
     }
     if (!SetWindowPos(window, nullptr, 0, 0, 800, 500, SWP_NOMOVE | SWP_NOZORDER)) {
       std::fprintf(stderr, "SetWindowPos failed (%lu).\n", GetLastError());
       return 1;
     }
-    if (!verify_presentation(presenter, draw)) {
+    if (!VerifyPresentation(presenter, draw)) {
       return 1;
     }
-    if (!scene.sprites.empty() &&
-        !verify_input(window, input, scene.sprites.back(), update)) {
+    const auto target = std::find_if(commands.rbegin(), commands.rend(), [](const auto& command) {
+      return std::holds_alternative<TextureDraw>(command);
+    });
+    if (target != commands.rend() &&
+        !VerifyInput(window, input, std::get<TextureDraw>(*target).placement, update)) {
       return 1;
     }
     ShowWindow(window, SW_MINIMIZE);
@@ -146,7 +148,7 @@ int run_window(VulkanPresenter& presenter, HWND window, Win32Input& input,
       return 1;
     }
     ShowWindow(window, SW_RESTORE);
-    if (IsIconic(window) || !verify_presentation(presenter, draw)) {
+    if (IsIconic(window) || !VerifyPresentation(presenter, draw)) {
       return 1;
     }
     std::puts("Sunny Engine passed presentation, resize, restore, and fixed-step input checks.");
@@ -187,13 +189,13 @@ int run_window(VulkanPresenter& presenter, HWND window, Win32Input& input,
 }  // namespace
 
 struct SunnyEngine::State {
-  enum class Phase { kReady, kStarting, kRunning, kDrawing, kFinished };
+  enum class Phase { kReady, kRunning, kFinished };
 
   State(int width, int height)
       : input(static_cast<float>(width), static_cast<float>(height)),
         surface(std::make_unique<VulkanSurface>()),
         presenter(std::make_unique<VulkanPresenter>(
-            *surface, VkExtent2D{static_cast<uint32_t>(width), static_cast<uint32_t>(height)}, scene)) {}
+            *surface, VkExtent2D{static_cast<uint32_t>(width), static_cast<uint32_t>(height)})) {}
 
   ~State() {
     presenter.reset();
@@ -202,7 +204,7 @@ struct SunnyEngine::State {
       DestroyWindow(window);
     }
     if (class_registered) {
-      UnregisterClassW(window_class_name, application);
+      UnregisterClassW(kWindowClassName, application);
     }
   }
 
@@ -210,15 +212,10 @@ struct SunnyEngine::State {
   bool class_registered = false;
   HWND window = nullptr;
   Win32Input input;
-  SpriteScene scene{};
+
   std::unique_ptr<VulkanSurface> surface;
   std::unique_ptr<VulkanPresenter> presenter;
-  std::vector<PngImage> pending_textures;
-  std::size_t texture_count = 0;
-  std::vector<Sprite> sprites;
-  std::vector<Triangle> triangles;
   Phase phase = Phase::kReady;
-  bool valid_frame = true;
 };
 
 SunnyEngine::SunnyEngine(std::unique_ptr<IGameBase> game) : game_(std::move(game)) {}
@@ -235,10 +232,10 @@ bool SunnyEngine::Initialize(const WindowConfig& config) {
 
   auto state = std::make_unique<State>(config.width, config.height);
   WNDCLASSW window_class{};
-  window_class.lpfnWndProc = window_proc;
+  window_class.lpfnWndProc = WindowProc;
   window_class.hInstance = state->application;
   window_class.hCursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(32512));
-  window_class.lpszClassName = window_class_name;
+  window_class.lpszClassName = kWindowClassName;
   if (RegisterClassW(&window_class) == 0) {
     std::fprintf(stderr, "RegisterClassW failed (%lu).\n", GetLastError());
     return false;
@@ -249,7 +246,7 @@ bool SunnyEngine::Initialize(const WindowConfig& config) {
   RECT bounds{0, 0, config.width, config.height};
   AdjustWindowRect(&bounds, style, FALSE);
   state->window = CreateWindowExW(
-    0, window_class_name, config.title.c_str(), style, CW_USEDEFAULT, CW_USEDEFAULT,
+    0, kWindowClassName, config.title.c_str(), style, CW_USEDEFAULT, CW_USEDEFAULT,
     bounds.right - bounds.left, bounds.bottom - bounds.top,
     nullptr, nullptr, state->application, &state->input
   );
@@ -257,55 +254,38 @@ bool SunnyEngine::Initialize(const WindowConfig& config) {
     std::fprintf(stderr, "CreateWindowExW failed (%lu).\n", GetLastError());
     return false;
   }
-  if (!state->surface->initialize(state->application, state->window) ||
-      !state->presenter->initialize()) {
+  if (!state->surface->Initialize(state->application, state->window) ||
+      !state->presenter->Initialize()) {
     return false;
   }
   state_ = std::move(state);
   return true;
 }
 
-std::optional<std::size_t> SunnyEngine::LoadTexture(const std::filesystem::path& path) {
-  if (!state_ || state_->phase != State::Phase::kStarting) {
-    return std::nullopt;
-  }
+std::optional<std::shared_ptr<Texture>> ResourceLoader::LoadTexture(const std::filesystem::path& path) {
   auto image = LoadPng(path);
   if (!image) {
     return std::nullopt;
   }
-  state_->pending_textures.push_back(std::move(*image));
-  return state_->pending_textures.size() - 1;
+  return std::shared_ptr<Texture>(new Texture(std::move(*image)));
 }
 
-std::optional<std::size_t> SunnyEngine::LoadTexture(TextureView texture) {
-  if (!state_ || state_->phase != State::Phase::kStarting) {
-    return std::nullopt;
-  }
+std::optional<std::shared_ptr<Texture>> ResourceLoader::LoadTexture(TextureView texture) {
   const uint64_t pixels = static_cast<uint64_t>(texture.width) * texture.height;
   if (pixels == 0 || pixels > std::numeric_limits<std::size_t>::max() / 4 ||
       texture.pixels.size() != pixels * 4) {
     std::fputs("Invalid RGBA8 sprite texture dimensions or pixel size.\n", stderr);
     return std::nullopt;
   }
-  state_->pending_textures.push_back({texture.width, texture.height,
-                                     {texture.pixels.begin(), texture.pixels.end()}});
-  return state_->pending_textures.size() - 1;
+  return std::shared_ptr<Texture>(new Texture(
+      {texture.width, texture.height, {texture.pixels.begin(), texture.pixels.end()}}));
 }
 
-void SunnyEngine::Submit(std::span<const Sprite> sprites, std::span<const Triangle> triangles) {
-  if (!state_ || state_->phase != State::Phase::kDrawing) {
-    return;
+std::optional<std::shared_ptr<Font>> ResourceLoader::LoadFont(const TextStyle& style) {
+  if (!MeasureText(L"M", style)) {
+    return std::nullopt;
   }
-  auto& state = *state_;
-  for (const Sprite& sprite : sprites) {
-    if (sprite.texture_index >= state.texture_count) {
-      std::fputs("A sprite refers to a missing texture.\n", stderr);
-      state.valid_frame = false;
-      return;
-    }
-  }
-  state.sprites.insert(state.sprites.end(), sprites.begin(), sprites.end());
-  state.triangles.insert(state.triangles.end(), triangles.begin(), triangles.end());
+  return std::shared_ptr<Font>(new Font(style));
 }
 
 int SunnyEngine::Run(bool smoke_test) {
@@ -313,41 +293,23 @@ int SunnyEngine::Run(bool smoke_test) {
     return 1;
   }
   auto& state = *state_;
-  state.phase = State::Phase::kStarting;
-  const bool started = game_->OnStart(*this);
-  state.phase = State::Phase::kFinished;
-  if (!started) {
+  state.phase = State::Phase::kRunning;
+  if (!game_->OnStart(resources_)) {
+    state.phase = State::Phase::kFinished;
     return 1;
   }
 
-  {
-    std::vector<TextureView> views;
-    views.reserve(state.pending_textures.size());
-    for (const auto& texture : state.pending_textures) {
-      views.push_back(texture.View());
-    }
-    if (!state.presenter->load_textures(views)) {
-      return 1;
-    }
-    state.texture_count = views.size();
-  }
-  state.pending_textures.clear();
-
-  state.phase = State::Phase::kRunning;
   const auto update = [this](const Input& input, double seconds) {
-    game_->OnUpdate(input, seconds);
+    game_->OnUpdate(input, seconds, resources_);
   };
+  std::vector<DrawCommand> commands;
   const auto draw = [&] {
-    state.sprites.clear();
-    state.triangles.clear();
-    state.valid_frame = true;
-    state.phase = State::Phase::kDrawing;
-    game_->OnDraw(*this);
-    state.phase = State::Phase::kRunning;
-    state.scene = {state.sprites, state.triangles};
-    return state.valid_frame && draw_client(*state.presenter, state.window);
+    commands.clear();
+    DrawContext context(commands);
+    game_->OnDraw(context);
+    return context.valid_ && DrawClient(*state.presenter, state.window, commands);
   };
-  const int result = run_window(*state.presenter, state.window, state.input, state.scene,
+  const int result = RunWindow(*state.presenter, state.window, state.input, commands,
                                 update, draw, smoke_test);
   state.phase = State::Phase::kFinished;
   ShowWindow(state.window, SW_HIDE);

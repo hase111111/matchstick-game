@@ -46,7 +46,7 @@ VulkanPresenter::~VulkanPresenter() {
   }
 }
 
-bool VulkanPresenter::initialize() {
+bool VulkanPresenter::Initialize() {
   uint32_t count = 0;
   if (!check(vkEnumeratePhysicalDevices(surface_.instance(), &count, nullptr), "Enumerating GPUs")) {
     return false;
@@ -119,11 +119,8 @@ bool VulkanPresenter::initialize() {
   fence_info.flags = VK_FENCE_CREATE_SIGNALED_BIT;
   return check(vkAllocateCommandBuffers(device_, &command_info, &commands_), "Allocating command buffer") &&
        check(vkCreateSemaphore(device_, &semaphore_info, nullptr, &acquired_), "Creating acquire semaphore") &&
-       check(vkCreateFence(device_, &fence_info, nullptr, &submitted_), "Creating submit fence");
-}
-
-bool VulkanPresenter::load_textures(std::span<const TextureView> textures) {
-  return sprites_.Initialize(physical_device_, device_, queue_, commands_, textures);
+       check(vkCreateFence(device_, &fence_info, nullptr, &submitted_), "Creating submit fence") &&
+       sprites_.Initialize(physical_device_, device_, queue_, commands_);
 }
 
 void VulkanPresenter::destroy_swapchain() {
@@ -280,7 +277,7 @@ bool VulkanPresenter::create_swapchain(VkExtent2D size) {
   return sprites_.CreatePipeline(render_pass_);
 }
 
-void VulkanPresenter::record_frame(const Frame& frame) const {
+void VulkanPresenter::record_frame(const Frame& frame, std::span<const DrawCommand> draws) const {
   VkClearValue background{};
   background.color = {{0.02f, 0.04f, 0.08f, 1.0f}};
   VkRenderPassBeginInfo pass{};
@@ -292,11 +289,11 @@ void VulkanPresenter::record_frame(const Frame& frame) const {
   pass.pClearValues = &background;
   vkCmdBeginRenderPass(commands_, &pass, VK_SUBPASS_CONTENTS_INLINE);
 
-  sprites_.Record(commands_, extent_, canvas_, scene_);
+  sprites_.Record(commands_, extent_, canvas_, draws);
   vkCmdEndRenderPass(commands_);
 }
 
-bool VulkanPresenter::draw(VkExtent2D size) {
+bool VulkanPresenter::Draw(VkExtent2D size, std::span<const DrawCommand> draws) {
   if (size.width == 0 || size.height == 0) {
     return true;
   }
@@ -313,6 +310,9 @@ bool VulkanPresenter::draw(VkExtent2D size) {
     }
   }
   if (!check(vkWaitForFences(device_, 1, &submitted_, VK_TRUE, wait_forever), "Waiting for previous frame")) {
+    return false;
+  }
+  if (!sprites_.Prepare(physical_device_, queue_, commands_, draws)) {
     return false;
   }
   uint32_t index = 0;
@@ -333,7 +333,7 @@ bool VulkanPresenter::draw(VkExtent2D size) {
     return false;
   }
   const Frame& frame = frames_[index];
-  record_frame(frame);
+  record_frame(frame, draws);
   if (!check(vkEndCommandBuffer(commands_), "Ending command buffer") ||
     !check(vkResetFences(device_, 1, &submitted_), "Resetting submit fence")) {
     return false;
