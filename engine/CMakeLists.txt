@@ -17,6 +17,10 @@ foreach(stage IN ITEMS vert frag)
 endforeach()
 
 add_library(sunny_engine STATIC
+  src/audio/audio_device.cpp
+  src/audio/pcm_audio.cpp
+  src/audio/sound.cpp
+  src/audio/sound_playback.cpp
   src/graphics/text/font.cpp
   src/graphics/image/texture.cpp
   src/graphics/geometry/line.cpp
@@ -41,9 +45,13 @@ target_compile_definitions(sunny_engine PRIVATE
   WIN32_LEAN_AND_MEAN NOMINMAX VK_USE_PLATFORM_WIN32_KHR
 )
 target_link_libraries(sunny_engine PRIVATE Vulkan::Vulkan user32 ole32 windowscodecs dwrite d2d1)
+target_link_libraries(sunny_engine PRIVATE mfplat mfreadwrite mfuuid xaudio2_8)
 
 add_executable(sunny_demo demo/main.cpp)
 target_link_libraries(sunny_demo PRIVATE sunny_engine)
 foreach(asset IN ITEMS checker.png match.png)
   configure_file("demo/assets/${asset}" "assets/${asset}" COPYONLY)
+endforeach()
+foreach(asset IN ITEMS op.mp3 selecting2.mp3)
+  configure_file("../MyProject/data/sound/${asset}" "assets/${asset}" COPYONLY)
 endforeach()

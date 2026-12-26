@@ -9,6 +9,8 @@
 #include <utility>
 #include <vector>
 
+#include "audio/audio_context.hpp"
+#include "audio/audio_device.hpp"
 #include "core/integer_types.hpp"
 #include "fixed_update.hpp"
 #include "graphics/vulkan/vulkan_presenter.hpp"
@@ -257,17 +259,22 @@ int32 SunnyEngine::Run(bool smoke_test) {
     return 1;
   }
 
-  // 実行中に切り替え、リソースローダーを渡してゲームの開始処理を呼ぶ。
+  // 実行中に切り替え、ゲームの開始処理を呼ぶ。
   auto& state = *state_;
   state.phase = State::Phase::kRunning;
-  if (!game_->OnStart(resources_)) {
+  std::unique_ptr<AudioDevice> audio_device;
+  if (AudioContext audio(audio_device); !game_->OnStart(resources_, audio)) {
     state.phase = State::Phase::kFinished;
     return 1;
   }
 
   // ウィンドウループからゲームの固定更新とフレーム描画を呼び出すための処理を用意する。
-  const auto update = [this](const Input& input, double seconds) {
-    game_->OnUpdate(input, seconds, resources_);
+  const auto update = [&](const Input& input, double seconds) {
+    if (audio_device) {
+      audio_device->CollectFinished();
+    }
+    AudioContext audio(audio_device);
+    game_->OnUpdate(input, seconds, resources_, audio);
   };
   std::vector<DrawCommand> commands;
   const auto draw = [&] {

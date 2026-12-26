@@ -7,11 +7,20 @@
 #include <limits>
 #include <utility>
 
+#include "audio/pcm_audio.hpp"
 #include "core/integer_types.hpp"
 #include "graphics/image/png_image.hpp"
 #include "graphics/text/text.hpp"
 
 namespace sunny {
+
+std::optional<std::shared_ptr<Sound>> ResourceLoader::LoadSound(const std::filesystem::path& path) {
+  auto decoded = Sound::Data::DecodeMp3(path);
+  if (!decoded) {
+    return std::nullopt;
+  }
+  return std::shared_ptr<Sound>(new Sound(std::move(decoded)));
+}
 
 std::optional<std::shared_ptr<Texture>> ResourceLoader::LoadTexture(const std::filesystem::path& path) {
   auto image = LoadPng(path);

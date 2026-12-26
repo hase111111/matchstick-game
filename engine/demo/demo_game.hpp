@@ -3,13 +3,17 @@
 
 #pragma once
 
+#include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <memory>
 #include <numbers>
 #include <optional>
+#include <string>
 #include <string_view>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -19,7 +23,7 @@ class DemoGame final : public sunny::IGameBase {
  public:
   explicit DemoGame(bool smoke_test) : smoke_test_(smoke_test) {}
 
-  bool OnStart(sunny::ResourceLoader& resources) override {
+  bool OnStart(sunny::ResourceLoader& resources, sunny::AudioContext& audio) override {
     auto checker = resources.LoadTexture("assets/checker.png");
     match_pixels_ = sunny::LoadPng("assets/match.png");
     if (!checker || !match_pixels_) {
@@ -29,7 +33,9 @@ class DemoGame final : public sunny::IGameBase {
     auto japanese = resources.LoadFont(kJapanese);
     auto chinese = resources.LoadFont(kChinese);
     auto korean = resources.LoadFont(kKorean);
-    if (!match || !japanese || !chinese || !korean) {
+    auto loop_sound = resources.LoadSound("assets/op.mp3");
+    auto effect_sound = resources.LoadSound("assets/selecting2.mp3");
+    if (!match || !japanese || !chinese || !korean || !loop_sound || !effect_sound) {
       return false;
     }
     checker_ = std::move(*checker);
@@ -37,6 +43,8 @@ class DemoGame final : public sunny::IGameBase {
     japanese_ = std::move(*japanese);
     chinese_ = std::move(*chinese);
     korean_ = std::move(*korean);
+    loop_sound_ = std::move(*loop_sound);
+    effect_sound_ = std::move(*effect_sound);
 
     const std::array styles{kJapanese, kChinese, kKorean};
     for (size_t index = 0; index < styles.size(); ++index) {
@@ -49,10 +57,31 @@ class DemoGame final : public sunny::IGameBase {
         return false;
       }
     }
-    return true;
+    return !smoke_test_ || VerifyAudio(audio);
   }
 
-  void OnUpdate(const sunny::Input& input, double, sunny::ResourceLoader&) override {
+  void OnUpdate(const sunny::Input& input, double, sunny::ResourceLoader&,
+                sunny::AudioContext& audio) override {
+    if (smoke_test_ && input.keyboard(sunny::Key::kA).pressed) {
+      const auto playback = effect_sound_->Play(audio, {.volume = 0.0f});
+      played_sound_on_update_ = playback && playback->IsPlaying();
+    }
+    if (input.keyboard(sunny::Key::kSpace).pressed) {
+      if (loop_.IsPlaying()) {
+        loop_.Stop();
+      } else if (auto playback = loop_sound_->Play(audio, {.loop = true, .volume = volume_percent_ / 100.0f})) {
+        loop_ = *playback;
+      }
+    }
+    const int adjustment = 10 * (input.keyboard(sunny::Key::kUp).pressed -
+                                 input.keyboard(sunny::Key::kDown).pressed);
+    if (adjustment != 0) {
+      volume_percent_ = std::clamp(volume_percent_ + adjustment, 0, 100);
+      loop_.SetVolume(volume_percent_ / 100.0f);
+    }
+    if (input.keyboard(sunny::Key::kEnter).pressed) {
+      effect_sound_->Play(audio, {.volume = volume_percent_ / 100.0f});
+    }
     if (input.keyboard(sunny::Key::kLeft).pressed) {
       selected_ = kFirstMatch;
     }
@@ -101,6 +130,10 @@ class DemoGame final : public sunny::IGameBase {
       drew_initial_message_ |= message == kMessages[0];
       drew_selected_message_ |= message == kMessages[kSecondMatch];
     }
+    japanese_->Draw(draw, L"Space: BGM   Enter: 効果音   ↑↓: 音量", {430, 380});
+    const auto audio_status = std::wstring(loop_.IsPlaying() ? L"BGM 再生中   " : L"BGM 停止中   ") +
+                              std::to_wstring(volume_percent_) + L"%";
+    japanese_->Draw(draw, audio_status, {430, 420});
     for (const auto& placement : matches_) {
       match_->Draw(draw, placement);
     }
@@ -108,8 +141,44 @@ class DemoGame final : public sunny::IGameBase {
 
   bool SecondMatchSelected() const { return selected_ == kSecondMatch; }
   bool DrewChangedMessage() const { return drew_initial_message_ && drew_selected_message_; }
+  bool PlayedSoundOnUpdate() const { return played_sound_on_update_; }
 
  private:
+  bool VerifyAudio(sunny::AudioContext& audio) const {
+    auto loop = loop_sound_->Play(audio, {.loop = true, .volume = 0.0f});
+    auto once = loop_sound_->Play(audio, {.volume = 0.0f});
+    auto first = effect_sound_->Play(audio, {.volume = 0.0f});
+    auto second = effect_sound_->Play(audio, {.volume = 0.0f});
+    if (!loop || !once || !first || !second || !loop->IsPlaying() ||
+        !once->IsPlaying() || !first->IsPlaying() || !second->IsPlaying() ||
+        !loop->SetVolume(0.25f) || !loop->SetVolume(0.0f) || loop->SetVolume(1.1f)) {
+      std::fputs("The audio smoke test could not verify playback, overlap, or volume.\n", stderr);
+      return false;
+    }
+    first->Stop();
+    if (first->IsPlaying() || !second->IsPlaying()) {
+      std::fputs("Stopping one playback affected another playback of the same sound.\n", stderr);
+      return false;
+    }
+
+    using namespace std::chrono_literals;
+    const auto deadline = std::chrono::steady_clock::now() + 5s;
+    while ((once->IsPlaying() || second->IsPlaying()) && std::chrono::steady_clock::now() < deadline) {
+      std::this_thread::sleep_for(10ms);
+    }
+    if (once->IsPlaying() || second->IsPlaying() || !loop->IsPlaying()) {
+      std::fputs("The audio smoke test could not distinguish one-shot playback from looping.\n", stderr);
+      return false;
+    }
+    loop->Stop();
+    if (loop->IsPlaying() || loop->SetVolume(0.5f)) {
+      std::fputs("The loop is still active after Stop.\n", stderr);
+      return false;
+    }
+    std::puts("MP3 decoding, playback, looping, stopping, overlap, and volume checks passed.");
+    return true;
+  }
+
   static bool HitMatch(sunny::Point point, const sunny::TexturePlacement& sprite, sunny::TextureView texture) {
     const float dx = point.x - sprite.x;
     const float dy = point.y - sprite.y;
@@ -152,6 +221,11 @@ class DemoGame final : public sunny::IGameBase {
   bool smoke_test_;
   bool drew_initial_message_ = false;
   bool drew_selected_message_ = false;
+  bool played_sound_on_update_ = false;
+  int volume_percent_ = 50;
+  std::shared_ptr<sunny::Sound> loop_sound_;
+  std::shared_ptr<sunny::Sound> effect_sound_;
+  sunny::SoundPlayback loop_;
   size_t selected_ = 0;
   std::optional<sunny::PngImage> match_pixels_;
   std::shared_ptr<sunny::Texture> checker_;

@@ -25,11 +25,16 @@ int main(int argc, char** argv) {
     return 1;
   }
   if (smoke_test && result == 0) {
+    if (!demo->PlayedSoundOnUpdate()) {
+      std::fputs("OnUpdate did not start playback through AudioContext.\n", stderr);
+      return 1;
+    }
     if (!demo->DrewChangedMessage()) {
       std::fputs("The selection message did not change while drawing.\n", stderr);
       return 1;
     }
     std::puts("The second matchstick was selected and the displayed message changed.");
+    std::puts("OnUpdate started playback through AudioContext.");
   }
   return result;
 }
