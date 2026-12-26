@@ -1,8 +1,6 @@
 //! @file main.cpp
 //! @copyright Taisei Hasegawa
-#include <sunny/application.hpp>
-#include <sunny/png.hpp>
-#include <sunny/text.hpp>
+#include <sunny_engine.hpp>
 
 #include <array>
 #include <cmath>

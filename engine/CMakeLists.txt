@@ -28,7 +28,10 @@ add_library(sunny_engine STATIC
   src/graphics/vulkan/sprite_renderer.cpp
   ${shader_headers}
 )
-target_include_directories(sunny_engine PUBLIC include PRIVATE src "${CMAKE_CURRENT_BINARY_DIR}")
+target_include_directories(sunny_engine
+  PUBLIC include src/api
+  PRIVATE src "${CMAKE_CURRENT_BINARY_DIR}"
+)
 target_compile_features(sunny_engine PUBLIC cxx_std_20)
 target_compile_definitions(sunny_engine PRIVATE
   WIN32_LEAN_AND_MEAN NOMINMAX VK_USE_PLATFORM_WIN32_KHR
