@@ -1,18 +1,15 @@
 //! @file draw_context.hpp
-//! @copyright Taisei Hasegawa
-#pragma once
+//! @copyright 2026 Taisei Hasegawa
 
-#include <sunny/png.hpp>
+#pragma once
 
 #include <variant>
 #include <vector>
 
-namespace sunny {
+#include "graphics/geometry/triangle.hpp"
+#include "texture_draw.hpp"
 
-struct TextureDraw {
-  std::shared_ptr<const PngImage> image;
-  TexturePlacement placement;
-};
+namespace sunny {
 
 using DrawCommand = std::variant<Triangle, TextureDraw>;
 

@@ -31,7 +31,7 @@ Windows上でMinGW-w64のGCC、C++20、CMake、Ninja、Vulkan SDKを使用する
 
 ## 現行APIとデータの寿命
 
-ゲーム側では [`<sunny_engine.hpp>`](../include/sunny_engine.hpp) をインクルードする。ゲームは [`IGameBase`](../src/api/sunny/application.hpp) を実装し、`std::unique_ptr` で `SunnyEngine` に所有権を渡す。`Initialize` でウィンドウと Vulkan を初期化し、`Run` でゲームを一度実行する。エンジンのデストラクタでゲームと描画リソースを解放する。使用例は [`demo/main.cpp`](../demo/main.cpp) にある。
+ゲーム側では [`<sunny_engine.hpp>`](../include/sunny_engine.hpp) をインクルードする。ゲームは [`IGameBase`](../src/application/i_game_base.hpp) を実装し、`std::unique_ptr` で `SunnyEngine` に所有権を渡す。`Initialize` でウィンドウと Vulkan を初期化し、`Run` でゲームを一度実行する。エンジンのデストラクタでゲームと描画リソースを解放する。使用例は [`demo/main.cpp`](../demo/main.cpp) にある。
 
 - ゲームは `OnStart` と `OnUpdate` でエンジンが所有する同じ `ResourceLoader&` を受け取る。`ResourceLoader::LoadTexture` は PNG のパスまたは RGBA8 の `TextureView` を受け取り、`std::optional<std::shared_ptr<Texture>>` を返す。ピクセルはテクスチャが所有し、初回描画時に GPU へ転送する。実行中にも画像を読み込める。転送に失敗した場合は `Run` がエラーを返す。
 - `ResourceLoader::LoadFont` は `std::optional<std::shared_ptr<Font>>` を返す。フォントごとに最近使った最大8件の文字画像を保存する。画像もフォントもポインタのコピーで共有できる。描画に記録した画像はそのフレーム中に保持し、参照がなくなった GPU 画像は次の描画準備で、直前のフレームが完了してから解放する。終了時は残りをエンジンが解放する。

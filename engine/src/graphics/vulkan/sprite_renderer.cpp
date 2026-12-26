@@ -1,11 +1,16 @@
-#include "sprite_renderer.hpp"
+//! @file sprite_renderer.cpp
+//! @copyright 2026 Taisei Hasegawa
 
-#include "graphics/canvas_viewport.hpp"
+#include "sprite_renderer.hpp"
 
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <limits>
+
+#include "graphics/canvas_viewport.hpp"
+#include "staging_buffer.hpp"
+#include "transform.hpp"
 
 namespace sunny {
 namespace {
@@ -17,19 +22,6 @@ constexpr uint32_t vertex_code[]{
 constexpr uint32_t fragment_code[]{
 #include "sprite_frag.inc"
 };
-
-struct Transform {
-  float center[2];
-  float size[2];
-  float canvas[2];
-  float angle;
-  float opacity;
-  float vertices[3][2];
-  uint32_t solid;
-  alignas(16) float tint[4];
-};
-static_assert(offsetof(Transform, tint) == 64);
-static_assert(sizeof(Transform) == 80);
 
 constexpr VkShaderStageFlags transform_stages = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
 
@@ -58,17 +50,6 @@ bool Allocate(VkPhysicalDevice physical, VkDevice device, const VkMemoryRequirem
   std::fputs("No compatible memory type for the sprite texture.\n", stderr);
   return false;
 }
-
-struct StagingBuffer {
-  VkDevice device;
-  VkBuffer buffer{};
-  VkDeviceMemory memory{};
-
-  ~StagingBuffer() {
-    vkDestroyBuffer(device, buffer, nullptr);
-    vkFreeMemory(device, memory, nullptr);
-  }
-};
 
 }  // namespace
 

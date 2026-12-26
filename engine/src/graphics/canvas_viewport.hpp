@@ -1,3 +1,6 @@
+//! @file canvas_viewport.hpp
+//! @copyright 2026 Taisei Hasegawa
+
 #pragma once
 
 #include <algorithm>

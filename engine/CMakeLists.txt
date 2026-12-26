@@ -17,20 +17,24 @@ foreach(stage IN ITEMS vert frag)
 endforeach()
 
 add_library(sunny_engine STATIC
-  src/graphics/draw_context.cpp
-  src/graphics/geometry.cpp
-  src/platform/win32/application.cpp
-  src/platform/win32/input.cpp
-  src/platform/win32/png.cpp
-  src/platform/win32/text.cpp
-  src/graphics/vulkan/surface.cpp
-  src/graphics/vulkan/presenter.cpp
+  src/graphics/text/font.cpp
+  src/graphics/image/texture.cpp
+  src/graphics/geometry/line.cpp
+  src/graphics/geometry/rectangle.cpp
+  src/graphics/geometry/triangle.cpp
+  src/resources/resource_loader.cpp
+  src/application/sunny_engine.cpp
+  src/input/win32_input.cpp
+  src/graphics/image/png_image.cpp
+  src/graphics/text/text.cpp
+  src/graphics/vulkan/vulkan_surface.cpp
+  src/graphics/vulkan/vulkan_presenter.cpp
   src/graphics/vulkan/sprite_renderer.cpp
   ${shader_headers}
 )
 target_include_directories(sunny_engine
-  PUBLIC include src/api
-  PRIVATE src "${CMAKE_CURRENT_BINARY_DIR}"
+  PUBLIC include src
+  PRIVATE "${CMAKE_CURRENT_BINARY_DIR}"
 )
 target_compile_features(sunny_engine PUBLIC cxx_std_20)
 target_compile_definitions(sunny_engine PRIVATE

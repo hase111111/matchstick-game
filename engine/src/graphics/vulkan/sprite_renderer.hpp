@@ -1,9 +1,13 @@
+//! @file sprite_renderer.hpp
+//! @copyright 2026 Taisei Hasegawa
+
 #pragma once
 
-#include "graphics/draw_context.hpp"
 #include <vulkan/vulkan.h>
 
 #include <unordered_map>
+
+#include "graphics/draw_context.hpp"
 
 namespace sunny {
 
