@@ -4,7 +4,8 @@
 #pragma once
 
 #include <cstddef>
-#include <cstdint>
+
+#include "core/integer_types.hpp"
 
 namespace sunny {
 
@@ -15,7 +16,7 @@ struct Transform {
   float angle;
   float opacity;
   float vertices[3][2];
-  uint32_t solid;
+  uint32 solid;
   alignas(16) float tint[4];
 };
 static_assert(offsetof(Transform, tint) == 64);

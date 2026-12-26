@@ -3,9 +3,9 @@
 
 #pragma once
 
-#include <cstdint>
 #include <vector>
 
+#include "core/integer_types.hpp"
 #include "graphics/geometry/point.hpp"
 #include "graphics/image/texture_view.hpp"
 #include "text_metrics.hpp"
@@ -16,9 +16,9 @@ struct TextImage {
   TextMetrics metrics;
   // Position of the layout's top-left within the pixel buffer.
   Point origin;
-  uint32_t width;
-  uint32_t height;
-  std::vector<uint8_t> pixels;
+  uint32 width;
+  uint32 height;
+  std::vector<uint8> pixels;
 
   TextureView View() const { return {width, height, pixels}; }
 };

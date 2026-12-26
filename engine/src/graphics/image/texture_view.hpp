@@ -3,16 +3,17 @@
 
 #pragma once
 
-#include <cstdint>
 #include <span>
+
+#include "core/integer_types.hpp"
 
 namespace sunny {
 
 struct TextureView {
-  uint32_t width;
-  uint32_t height;
+  uint32 width;
+  uint32 height;
   // 左上を原点とする、隙間なしのストレートアルファ RGBA8 sRGB。
-  std::span<const uint8_t> pixels;
+  std::span<const uint8> pixels;
 };
 
 }  // namespace sunny

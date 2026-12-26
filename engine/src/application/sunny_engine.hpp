@@ -5,6 +5,7 @@
 
 #include <memory>
 
+#include "core/integer_types.hpp"
 #include "i_game_base.hpp"
 #include "resources/resource_loader.hpp"
 #include "window_config.hpp"
@@ -21,7 +22,7 @@ class SunnyEngine {
   //! @brief ウィンドウと Vulkan デバイスを初期化する。
   bool Initialize(const WindowConfig& config);
   //! @brief OnStart を呼び、ゲームを一度実行する。
-  int Run(bool smoke_test = false);
+  int32 Run(bool smoke_test = false);
 
  private:
   struct State;

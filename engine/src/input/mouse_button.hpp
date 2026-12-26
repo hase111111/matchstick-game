@@ -3,10 +3,10 @@
 
 #pragma once
 
-#include <cstdint>
+#include "core/integer_types.hpp"
 
 namespace sunny {
 
-enum class MouseButton : uint8_t { kLeft, kRight, kMiddle };
+enum class MouseButton : uint8 { kLeft, kRight, kMiddle };
 
 }  // namespace sunny

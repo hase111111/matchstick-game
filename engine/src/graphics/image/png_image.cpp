@@ -9,6 +9,7 @@
 #include <limits>
 #include <memory>
 
+#include "core/integer_types.hpp"
 #include "platform/win32/com_apartment.hpp"
 #include "platform/win32/com_release.hpp"
 
@@ -81,7 +82,7 @@ std::optional<PngImage> LoadPng(const std::filesystem::path& path) {
   }
   const UINT stride = width * 4;
   const UINT size = stride * height;
-  PngImage image{width, height, std::vector<uint8_t>(size)};
+  PngImage image{width, height, std::vector<uint8>(size)};
   if (!CheckPng(converter->CopyPixels(nullptr, stride, size, image.pixels.data()), path)) {
     return std::nullopt;
   }

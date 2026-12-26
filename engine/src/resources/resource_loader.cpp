@@ -3,9 +3,11 @@
 
 #include "resource_loader.hpp"
 
+#include <cstddef>
 #include <limits>
 #include <utility>
 
+#include "core/integer_types.hpp"
 #include "graphics/image/png_image.hpp"
 #include "graphics/text/text.hpp"
 
@@ -20,7 +22,7 @@ std::optional<std::shared_ptr<Texture>> ResourceLoader::LoadTexture(const std::f
 }
 
 std::optional<std::shared_ptr<Texture>> ResourceLoader::LoadTexture(TextureView texture) {
-  const uint64_t pixels = static_cast<uint64_t>(texture.width) * texture.height;
+  const uint64 pixels = static_cast<uint64>(texture.width) * texture.height;
   if (pixels == 0 || pixels > std::numeric_limits<std::size_t>::max() / 4 ||
       texture.pixels.size() != pixels * 4) {
     std::fputs("Invalid RGBA8 sprite texture dimensions or pixel size.\n", stderr);

@@ -9,6 +9,7 @@
 #include <utility>
 #include <vector>
 
+#include "core/integer_types.hpp"
 #include "fixed_update.hpp"
 #include "graphics/vulkan/vulkan_presenter.hpp"
 
@@ -42,13 +43,13 @@ bool DrawClient(VulkanPresenter& presenter, HWND window, std::span<const DrawCom
     std::fprintf(stderr, "GetClientRect failed (%lu).\n", GetLastError());
     return false;
   }
-  return presenter.Draw({static_cast<uint32_t>(client.right), static_cast<uint32_t>(client.bottom)}, draws);
+  return presenter.Draw({static_cast<uint32>(client.right), static_cast<uint32>(client.bottom)}, draws);
 }
 
 //! @brief 最大3回の描画を試み、画面に提示したフレーム数が増えたことを確認する。
 bool VerifyPresentation(VulkanPresenter& presenter, const auto& draw) {
   const auto previous_frames = presenter.presented_frames();
-  for (int attempt = 0; attempt < 3; ++attempt) {
+  for (int32 attempt = 0; attempt < 3; ++attempt) {
     if (!draw()) {
       return false;
     }
@@ -71,7 +72,7 @@ bool VerifyInput(HWND window, Win32Input& input, TexturePlacement target, const 
   SendMessageW(window, WM_KEYDOWN, 'A', 0);
   SendMessageW(window, WM_KEYDOWN, 'A', 0);
   FixedUpdate ticks;
-  int updates = 0;
+  int32 updates = 0;
   bool valid = true;
   const auto observe = [&](const Input& snapshot, double step_seconds) {
     const auto& mouse = snapshot.mouse(MouseButton::kLeft);
@@ -106,7 +107,7 @@ bool VerifyInput(HWND window, Win32Input& input, TexturePlacement target, const 
 }
 
 //! @brief ウィンドウを表示し、通常時はメッセージ処理・更新・描画を繰り返す。スモークテスト時は表示と入力を検証する。
-int RunWindow(VulkanPresenter& presenter, HWND window, Win32Input& input,
+int32 RunWindow(VulkanPresenter& presenter, HWND window, Win32Input& input,
                const std::vector<DrawCommand>& commands, const auto& update, const auto& draw, bool smoke_test) {
   ShowWindow(window, SW_SHOWNORMAL);
   if (smoke_test) {
@@ -147,7 +148,7 @@ int RunWindow(VulkanPresenter& presenter, HWND window, Win32Input& input,
     MSG message{};
     while (PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE)) {
       if (message.message == WM_QUIT) {
-        return static_cast<int>(message.wParam);
+        return static_cast<int32>(message.wParam);
       }
       TranslateMessage(&message);
       DispatchMessageW(&message);
@@ -177,11 +178,11 @@ int RunWindow(VulkanPresenter& presenter, HWND window, Win32Input& input,
 struct SunnyEngine::State {
   enum class Phase { kReady, kRunning, kFinished };
 
-  State(int width, int height)
+  State(int32 width, int32 height)
       : input(static_cast<float>(width), static_cast<float>(height)),
         surface(std::make_unique<VulkanSurface>()),
         presenter(std::make_unique<VulkanPresenter>(
-            *surface, VkExtent2D{static_cast<uint32_t>(width), static_cast<uint32_t>(height)})) {}
+            *surface, VkExtent2D{static_cast<uint32>(width), static_cast<uint32>(height)})) {}
 
   ~State() {
     // 描画側、Vulkan サーフェス、Win32 ウィンドウの順に解放する。
@@ -251,7 +252,7 @@ bool SunnyEngine::Initialize(const WindowConfig& config) {
   return true;
 }
 
-int SunnyEngine::Run(bool smoke_test) {
+int32 SunnyEngine::Run(bool smoke_test) {
   if (!state_ || state_->phase != State::Phase::kReady) {
     return 1;
   }
@@ -278,7 +279,7 @@ int SunnyEngine::Run(bool smoke_test) {
   };
 
   // ウィンドウループを実行し、戻ったら実行済みに切り替えてウィンドウを隠す。
-  const int result = RunWindow(*state.presenter, state.window, state.input, commands,
+  const int32 result = RunWindow(*state.presenter, state.window, state.input, commands,
                                 update, draw, smoke_test);
   state.phase = State::Phase::kFinished;
   ShowWindow(state.window, SW_HIDE);

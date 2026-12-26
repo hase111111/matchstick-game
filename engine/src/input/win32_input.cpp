@@ -5,6 +5,8 @@
 
 #include <windowsx.h>
 
+#include "core/integer_types.hpp"
+
 namespace sunny {
 namespace {
 
@@ -36,7 +38,7 @@ std::optional<Point> Win32Input::ToLogical(HWND window, POINT point) const {
 }
 
 void Win32Input::SetMouseButton(HWND window, MouseButton button, bool down, LPARAM position) {
-  auto& state = input_.buttons_[static_cast<uint8_t>(button)];
+  auto& state = input_.buttons_[static_cast<uint8>(button)];
   if (down && !state.down) {
     state.press_position = ToLogical(window, {GET_X_LPARAM(position), GET_Y_LPARAM(position)});
     SetCapture(window);

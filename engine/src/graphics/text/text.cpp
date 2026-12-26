@@ -9,10 +9,12 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstdio>
 #include <limits>
 #include <memory>
 
+#include "core/integer_types.hpp"
 #include "platform/win32/com_apartment.hpp"
 #include "platform/win32/com_release.hpp"
 
@@ -154,13 +156,13 @@ std::optional<TextImage> RasterizeText(std::wstring_view text, const TextStyle& 
   }
 
   const UINT byte_count = width * height * 4;
-  TextImage image{metrics, {left, top}, width, height, std::vector<uint8_t>(byte_count)};
+  TextImage image{metrics, {left, top}, width, height, std::vector<uint8>(byte_count)};
   if (!Check(bitmap->CopyPixels(nullptr, width * 4, byte_count, image.pixels.data()),
              "Reading text pixels")) {
     return std::nullopt;
   }
   // White glyphs use the coverage in A. Store straight RGBA for Vulkan blending.
-  for (size_t index = 0; index < image.pixels.size(); index += 4) {
+  for (std::size_t index = 0; index < image.pixels.size(); index += 4) {
     image.pixels[index] = image.pixels[index + 1] = image.pixels[index + 2] = 255;
   }
   return image;

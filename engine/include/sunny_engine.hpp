@@ -4,6 +4,7 @@
 #include "application/i_game_base.hpp"
 #include "application/sunny_engine.hpp"
 #include "application/window_config.hpp"
+#include "core/integer_types.hpp"
 #include "graphics/color.hpp"
 #include "graphics/geometry/line.hpp"
 #include "graphics/geometry/point.hpp"

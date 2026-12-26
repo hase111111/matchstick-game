@@ -5,12 +5,14 @@
 
 #include <string>
 
+#include "core/integer_types.hpp"
+
 namespace sunny {
 
 struct WindowConfig {
   std::wstring title;
-  int width = 0;
-  int height = 0;
+  int32 width = 0;
+  int32 height = 0;
 };
 
 }  // namespace sunny

@@ -4,10 +4,12 @@
 #include "sprite_renderer.hpp"
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdio>
 #include <cstring>
 #include <limits>
 
+#include "core/integer_types.hpp"
 #include "graphics/canvas_viewport.hpp"
 #include "staging_buffer.hpp"
 #include "transform.hpp"
@@ -16,10 +18,10 @@ namespace sunny {
 namespace {
 
 constexpr VkFormat texture_format = VK_FORMAT_R8G8B8A8_SRGB;
-constexpr uint32_t vertex_code[]{
+constexpr uint32 vertex_code[]{
 #include "sprite_vert.inc"
 };
-constexpr uint32_t fragment_code[]{
+constexpr uint32 fragment_code[]{
 #include "sprite_frag.inc"
 };
 
@@ -37,7 +39,7 @@ bool Allocate(VkPhysicalDevice physical, VkDevice device, const VkMemoryRequirem
         VkMemoryPropertyFlags flags, VkDeviceMemory& memory) {
   VkPhysicalDeviceMemoryProperties properties{};
   vkGetPhysicalDeviceMemoryProperties(physical, &properties);
-  for (uint32_t index = 0; index < properties.memoryTypeCount; ++index) {
+  for (uint32 index = 0; index < properties.memoryTypeCount; ++index) {
     if ((requirements.memoryTypeBits & (1u << index)) &&
       (properties.memoryTypes[index].propertyFlags & flags) == flags) {
       VkMemoryAllocateInfo info{};
@@ -56,7 +58,7 @@ bool Allocate(VkPhysicalDevice physical, VkDevice device, const VkMemoryRequirem
 bool SpriteRenderer::Initialize(VkPhysicalDevice physical, VkDevice device, VkQueue queue,
                                 VkCommandBuffer commands) {
   device_ = device;
-  constexpr uint8_t white[]{255, 255, 255, 255};
+  constexpr uint8 white[]{255, 255, 255, 255};
   return CreateDescriptors() && CreateTexture(physical, queue, commands, {1, 1, white}, white_);
 }
 
@@ -211,9 +213,9 @@ bool SpriteRenderer::CreateTexture(VkPhysicalDevice physical, VkQueue queue, VkC
   VkPhysicalDeviceProperties properties{};
   vkGetPhysicalDeviceProperties(physical, &properties);
   const auto limit = properties.limits.maxImageDimension2D;
-  const uint64_t pixels = static_cast<uint64_t>(source.width) * source.height;
+  const uint64 pixels = static_cast<uint64>(source.width) * source.height;
   if (pixels == 0 || source.width > limit || source.height > limit ||
-      pixels > std::numeric_limits<size_t>::max() / 4 || source.pixels.size() != pixels * 4) {
+      pixels > std::numeric_limits<std::size_t>::max() / 4 || source.pixels.size() != pixels * 4) {
     std::fputs("Invalid RGBA8 sprite texture dimensions or pixel size.\n", stderr);
     return false;
   }
@@ -351,7 +353,7 @@ void SpriteRenderer::Record(VkCommandBuffer commands, VkExtent2D extent, VkExten
       transform.canvas[0] = canvas_width;
       transform.canvas[1] = canvas_height;
       const Point points[]{triangle->a, triangle->b, triangle->c};
-      for (size_t index = 0; index < 3; ++index) {
+      for (std::size_t index = 0; index < 3; ++index) {
         transform.vertices[index][0] = points[index].x;
         transform.vertices[index][1] = points[index].y;
       }

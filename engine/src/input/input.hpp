@@ -4,10 +4,10 @@
 #pragma once
 
 #include <array>
-#include <cstdint>
 #include <optional>
 
 #include "button_state.hpp"
+#include "core/integer_types.hpp"
 #include "graphics/geometry/point.hpp"
 #include "key.hpp"
 #include "mouse_button.hpp"
@@ -18,11 +18,11 @@ namespace sunny {
 class Input {
  public:
   const ButtonState& keyboard(Key key) const {
-    return keys_[static_cast<uint8_t>(key)];
+    return keys_[static_cast<uint8>(key)];
   }
 
   const MouseButtonState& mouse(MouseButton button) const {
-    return buttons_[static_cast<uint8_t>(button)];
+    return buttons_[static_cast<uint8>(button)];
   }
 
   std::optional<Point> cursor() const { return cursor_; }

@@ -19,7 +19,7 @@ int main(int argc, char** argv) {
     return 1;
   }
 
-  const int result = engine.Run(smoke_test);
+  const sunny::int32 result = engine.Run(smoke_test);
   if (smoke_test && result == 0 && !demo->SecondMatchSelected()) {
     std::fputs("The click did not select the second matchstick after resize.\n", stderr);
     return 1;

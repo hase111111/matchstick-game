@@ -5,6 +5,7 @@
 
 #include <vector>
 
+#include "core/integer_types.hpp"
 #include "sprite_renderer.hpp"
 #include "vulkan_surface.hpp"
 
@@ -20,7 +21,7 @@ public:
 
   bool Initialize();
   bool Draw(VkExtent2D size, std::span<const DrawCommand> draws);
-  uint64_t presented_frames() const { return presented_frames_; }
+  uint64 presented_frames() const { return presented_frames_; }
 
 private:
   struct Frame {
@@ -37,7 +38,7 @@ private:
   VkExtent2D canvas_;
   SpriteRenderer sprites_;
   VkPhysicalDevice physical_device_{};
-  uint32_t queue_family_{};
+  uint32 queue_family_{};
   VkDevice device_{};
   VkQueue queue_{};
   VkCommandPool pool_{};
@@ -48,7 +49,7 @@ private:
   VkRenderPass render_pass_{};
   VkExtent2D extent_{};
   VkExtent2D requested_size_{};
-  uint64_t presented_frames_{};
+  uint64 presented_frames_{};
   std::vector<Frame> frames_;
 };
 
