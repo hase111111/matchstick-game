@@ -346,22 +346,23 @@ void SpriteRenderer::Record(VkCommandBuffer commands, VkExtent2D extent, VkExten
   const float canvas_width = static_cast<float>(canvas.width);
   const float canvas_height = static_cast<float>(canvas.height);
   for (const DrawCommand& draw : draws) {
-    if (const auto* triangle = std::get_if<Triangle>(&draw)) {
+    if (const auto* command = std::get_if<TriangleDraw>(&draw)) {
       vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_layout_,
                               0, 1, &white_.descriptor, 0, nullptr);
       Transform transform{};
       transform.canvas[0] = canvas_width;
       transform.canvas[1] = canvas_height;
-      const Point points[]{triangle->a, triangle->b, triangle->c};
+      const auto& triangle = command->triangle;
+      const Vector2 points[]{triangle.a, triangle.b, triangle.c};
       for (std::size_t index = 0; index < 3; ++index) {
         transform.vertices[index][0] = points[index].x;
         transform.vertices[index][1] = points[index].y;
       }
       transform.solid = 1;
-      transform.tint[0] = triangle->color.red;
-      transform.tint[1] = triangle->color.green;
-      transform.tint[2] = triangle->color.blue;
-      transform.tint[3] = triangle->color.alpha;
+      transform.tint[0] = command->color.red;
+      transform.tint[1] = command->color.green;
+      transform.tint[2] = command->color.blue;
+      transform.tint[3] = command->color.alpha;
       vkCmdPushConstants(commands, pipeline_layout_, transform_stages, 0, sizeof(transform), &transform);
       vkCmdDraw(commands, 3, 1, 0, 0);
       continue;

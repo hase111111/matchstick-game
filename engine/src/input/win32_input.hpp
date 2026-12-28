@@ -21,7 +21,7 @@ class Win32Input {
   CanvasViewport Viewport(HWND window) const;
 
  private:
-  std::optional<Point> ToLogical(HWND window, POINT point) const;
+  std::optional<Vector2> ToLogical(HWND window, POINT point) const;
   void SetMouseButton(HWND window, MouseButton button, bool down, LPARAM position);
   void ReleaseMouseButtons();
 

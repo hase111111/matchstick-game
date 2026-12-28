@@ -109,21 +109,28 @@ class DemoGame final : public sunny::IGameBase {
   }
 
   void OnDraw(sunny::DrawContext& draw) override {
-    sunny::Rectangle{{40, 60}, 340, 290, {0.045f, 0.08f, 0.14f}}.Draw(draw);
-    sunny::Rectangle{{55, 400}, 64, 46, {0.16f, 0.62f, 0.81f}}.Draw(draw);
-    sunny::Line{{146, 445}, {215, 401}, 5, {0.34f, 0.8f, 0.48f}}.Draw(draw);
-    sunny::Triangle{{244, 446}, {280, 397}, {318, 446}, {1.0f, 0.58f, 0.16f}}.Draw(draw);
+    sunny::Rectangle{{40, 60}, 340, 290}.Draw(draw, {0.045f, 0.08f, 0.14f});
+    sunny::Rectangle{{55, 400}, 64, 46}.Draw(draw, {0.16f, 0.62f, 0.81f});
+    sunny::Line{{146, 445}, {215, 401}}.Draw(draw, 5, {0.34f, 0.8f, 0.48f});
+    sunny::Triangle{{244, 446}, {280, 397}, {318, 446}}.Draw(draw, {1.0f, 0.58f, 0.16f});
+
+    constexpr float kFrameThickness = 4.0f;
+    sunny::Circle::Create({87, 500}, 24).DrawFrame(draw, kFrameThickness, {0.34f, 0.8f, 0.48f});
+    sunny::Rectangle::Create({149, 477}, 64, 46)
+        .DrawFrame(draw, kFrameThickness, {0.16f, 0.62f, 0.81f});
+    sunny::Triangle::Create({244, 523}, {280, 474}, {318, 523})
+        .DrawFrame(draw, kFrameThickness, {1.0f, 0.58f, 0.16f});
 
     const std::array fonts{japanese_.get(), chinese_.get(), korean_.get()};
     for (size_t index = 0; index < fonts.size(); ++index) {
       const float top = 90 + 80 * index;
       fonts[index]->Draw(draw, kSamples[index], {62, top});
       const float y = top + metrics_[index].height + 5;
-      sunny::Line{{62, y}, {62 + metrics_[index].width, y}, 2, {0.35f, 0.78f, 1.0f}}.Draw(draw);
+      sunny::Line{{62, y}, {62 + metrics_[index].width, y}}.Draw(draw, 2, {0.35f, 0.78f, 1.0f});
     }
 
     checker_->Draw(draw, {650, 250, 7, 7});
-    sunny::Rectangle{{460, 310}, 420, 42, {0.06f, 0.10f, 0.17f, 0.95f}}.Draw(draw);
+    sunny::Rectangle{{460, 310}, 420, 42}.Draw(draw, {0.06f, 0.10f, 0.17f, 0.95f});
     const std::wstring_view message = kMessages[selected_];
     japanese_->Draw(draw, message, {473, 313});
     if (smoke_test_) {
@@ -179,7 +186,7 @@ class DemoGame final : public sunny::IGameBase {
     return true;
   }
 
-  static bool HitMatch(sunny::Point point, const sunny::TexturePlacement& sprite, sunny::TextureView texture) {
+  static bool HitMatch(sunny::Vector2 point, const sunny::TexturePlacement& sprite, sunny::TextureView texture) {
     const float dx = point.x - sprite.x;
     const float dy = point.y - sprite.y;
     const float cosine = std::cos(sprite.rotation_radians);

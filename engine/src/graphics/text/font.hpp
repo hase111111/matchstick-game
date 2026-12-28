@@ -6,7 +6,7 @@
 #include <memory>
 #include <string_view>
 
-#include "graphics/geometry/point.hpp"
+#include "core/vector2.hpp"
 #include "text_style.hpp"
 
 namespace sunny {
@@ -21,7 +21,7 @@ class Font {
   Font& operator=(const Font&) = delete;
 
   //! @brief レイアウトの左上を論理座標で指定して描画する。
-  void Draw(DrawContext& draw, std::wstring_view text, Point top_left) const;
+  void Draw(DrawContext& draw, std::wstring_view text, Vector2 top_left) const;
 
  private:
   friend class ResourceLoader;

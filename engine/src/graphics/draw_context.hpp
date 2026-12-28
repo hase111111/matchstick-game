@@ -6,12 +6,12 @@
 #include <variant>
 #include <vector>
 
-#include "graphics/geometry/triangle.hpp"
 #include "texture_draw.hpp"
+#include "triangle_draw.hpp"
 
 namespace sunny {
 
-using DrawCommand = std::variant<Triangle, TextureDraw>;
+using DrawCommand = std::variant<TriangleDraw, TextureDraw>;
 
 //! @brief OnDraw の呼び出し中に描画を順番に記録する。
 class DrawContext {

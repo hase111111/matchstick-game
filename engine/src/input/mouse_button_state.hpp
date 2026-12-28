@@ -6,13 +6,13 @@
 #include <optional>
 
 #include "button_state.hpp"
-#include "graphics/geometry/point.hpp"
+#include "core/vector2.hpp"
 
 namespace sunny {
 
 struct MouseButtonState : ButtonState {
   // Logical coordinates of the press edge, if it occurred inside the canvas.
-  std::optional<Point> press_position;
+  std::optional<Vector2> press_position;
 };
 
 }  // namespace sunny

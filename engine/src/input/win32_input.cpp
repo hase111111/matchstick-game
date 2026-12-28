@@ -27,13 +27,13 @@ CanvasViewport Win32Input::Viewport(HWND window) const {
   return FitCanvas(client.right, client.bottom, canvas_width_, canvas_height_);
 }
 
-std::optional<Point> Win32Input::ToLogical(HWND window, POINT point) const {
+std::optional<Vector2> Win32Input::ToLogical(HWND window, POINT point) const {
   const auto viewport = Viewport(window);
   if (viewport.scale <= 0 || point.x < viewport.x || point.y < viewport.y ||
       point.x >= viewport.x + viewport.width || point.y >= viewport.y + viewport.height) {
     return std::nullopt;
   }
-  return Point{(point.x - viewport.x) / viewport.scale,
+  return Vector2{(point.x - viewport.x) / viewport.scale,
                (point.y - viewport.y) / viewport.scale};
 }
 

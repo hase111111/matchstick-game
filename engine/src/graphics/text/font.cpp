@@ -16,7 +16,7 @@ namespace sunny {
 struct Font::State {
   struct CachedText {
     std::wstring text;
-    Point origin;
+    Vector2 origin;
     std::shared_ptr<const PngImage> image;
   };
 
@@ -27,7 +27,7 @@ struct Font::State {
 Font::Font(const TextStyle& style) : state_(new State{style, {}}) {}
 Font::~Font() = default;
 
-void Font::Draw(DrawContext& draw, std::wstring_view text, Point top_left) const {
+void Font::Draw(DrawContext& draw, std::wstring_view text, Vector2 top_left) const {
   if (text.empty()) {
     return;
   }
