@@ -12,6 +12,8 @@ namespace sunny {
 namespace {
 
 constexpr uint64_t wait_forever = std::numeric_limits<uint64_t>::max();
+constexpr VkImageUsageFlags kMultisampleUsage =
+    VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSIENT_ATTACHMENT_BIT;
 
 bool check(VkResult result, const char* operation) {
   if (result == VK_SUCCESS) {
@@ -134,10 +136,61 @@ void VulkanPresenter::destroy_swapchain() {
     vkDestroySemaphore(device_, frame.rendered, nullptr);
   }
   frames_.clear();
+  vkDestroyImageView(device_, multisample_view_, nullptr);
+  vkDestroyImage(device_, multisample_color_, nullptr);
+  vkFreeMemory(device_, multisample_memory_, nullptr);
+  multisample_view_ = VK_NULL_HANDLE;
+  multisample_color_ = VK_NULL_HANDLE;
+  multisample_memory_ = VK_NULL_HANDLE;
   vkDestroyRenderPass(device_, render_pass_, nullptr);
   render_pass_ = VK_NULL_HANDLE;
   vkDestroySwapchainKHR(device_, swapchain_, nullptr);
   swapchain_ = VK_NULL_HANDLE;
+}
+
+bool VulkanPresenter::create_multisample_color(VkFormat format) {
+  VkImageCreateInfo image{};
+  image.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
+  image.imageType = VK_IMAGE_TYPE_2D;
+  image.format = format;
+  image.extent = {extent_.width, extent_.height, 1};
+  image.mipLevels = 1;
+  image.arrayLayers = 1;
+  image.samples = VK_SAMPLE_COUNT_4_BIT;
+  image.tiling = VK_IMAGE_TILING_OPTIMAL;
+  image.usage = kMultisampleUsage;
+  image.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+  if (!check(vkCreateImage(device_, &image, nullptr, &multisample_color_), "Creating 4x MSAA image")) {
+    return false;
+  }
+
+  VkMemoryRequirements requirements{};
+  vkGetImageMemoryRequirements(device_, multisample_color_, &requirements);
+  VkPhysicalDeviceMemoryProperties memory{};
+  vkGetPhysicalDeviceMemoryProperties(physical_device_, &memory);
+  for (uint32_t index = 0; index < memory.memoryTypeCount; ++index) {
+    if (!(requirements.memoryTypeBits & (1u << index)) ||
+        !(memory.memoryTypes[index].propertyFlags & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT)) {
+      continue;
+    }
+    VkMemoryAllocateInfo allocation{};
+    allocation.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
+    allocation.allocationSize = requirements.size;
+    allocation.memoryTypeIndex = index;
+    if (!check(vkAllocateMemory(device_, &allocation, nullptr, &multisample_memory_), "Allocating 4x MSAA image") ||
+        !check(vkBindImageMemory(device_, multisample_color_, multisample_memory_, 0), "Binding 4x MSAA image")) {
+      return false;
+    }
+    VkImageViewCreateInfo view{};
+    view.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
+    view.image = multisample_color_;
+    view.viewType = VK_IMAGE_VIEW_TYPE_2D;
+    view.format = format;
+    view.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+    return check(vkCreateImageView(device_, &view, nullptr, &multisample_view_), "Creating 4x MSAA view");
+  }
+  std::fputs("No device-local memory type for the 4x MSAA image.\n", stderr);
+  return false;
 }
 
 bool VulkanPresenter::create_swapchain(VkExtent2D size) {
@@ -215,7 +268,24 @@ bool VulkanPresenter::create_swapchain(VkExtent2D size) {
   }
   requested_size_ = size;
 
-  VkAttachmentDescription attachment{};
+  bool multisampled = false;
+  if (msaa_4x_) {
+    VkImageFormatProperties support{};
+    const VkResult result = vkGetPhysicalDeviceImageFormatProperties(
+        physical_device_, format.format, VK_IMAGE_TYPE_2D, VK_IMAGE_TILING_OPTIMAL,
+        kMultisampleUsage, 0, &support);
+    if (result != VK_ERROR_FORMAT_NOT_SUPPORTED && !check(result, "Querying 4x MSAA image support")) {
+      return false;
+    }
+    multisampled = result == VK_SUCCESS && (support.sampleCounts & VK_SAMPLE_COUNT_4_BIT) &&
+                   extent_.width <= support.maxExtent.width && extent_.height <= support.maxExtent.height;
+    if (multisampled && !create_multisample_color(format.format)) {
+      return false;
+    }
+  }
+
+  VkAttachmentDescription attachments[2]{};
+  auto& attachment = attachments[0];
   attachment.format = format.format;
   attachment.samples = VK_SAMPLE_COUNT_1_BIT;
   attachment.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
@@ -223,11 +293,20 @@ bool VulkanPresenter::create_swapchain(VkExtent2D size) {
   attachment.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
   attachment.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
   attachment.finalLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+  if (multisampled) {
+    attachments[1] = attachment;
+    attachments[1].loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+    attachment.samples = VK_SAMPLE_COUNT_4_BIT;
+    attachment.storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+    attachment.finalLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+  }
   const VkAttachmentReference color{0, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL};
+  const VkAttachmentReference resolve{1, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL};
   VkSubpassDescription subpass{};
   subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
   subpass.colorAttachmentCount = 1;
   subpass.pColorAttachments = &color;
+  subpass.pResolveAttachments = multisampled ? &resolve : nullptr;
   VkSubpassDependency dependency{};
   dependency.srcSubpass = VK_SUBPASS_EXTERNAL;
   dependency.dstSubpass = 0;
@@ -236,8 +315,8 @@ bool VulkanPresenter::create_swapchain(VkExtent2D size) {
   dependency.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
   VkRenderPassCreateInfo pass_info{};
   pass_info.sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO;
-  pass_info.attachmentCount = 1;
-  pass_info.pAttachments = &attachment;
+  pass_info.attachmentCount = multisampled ? 2 : 1;
+  pass_info.pAttachments = attachments;
   pass_info.subpassCount = 1;
   pass_info.pSubpasses = &subpass;
   pass_info.dependencyCount = 1;
@@ -265,8 +344,10 @@ bool VulkanPresenter::create_swapchain(VkExtent2D size) {
     VkFramebufferCreateInfo framebuffer_info{};
     framebuffer_info.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
     framebuffer_info.renderPass = render_pass_;
-    framebuffer_info.attachmentCount = 1;
-    framebuffer_info.pAttachments = &frame.view;
+    // フレームごとにフェンスを待つため、MSAA の描画先はフレームバッファ間で共有できる。
+    const VkImageView views[]{multisampled ? multisample_view_ : frame.view, frame.view};
+    framebuffer_info.attachmentCount = pass_info.attachmentCount;
+    framebuffer_info.pAttachments = views;
     framebuffer_info.width = extent_.width;
     framebuffer_info.height = extent_.height;
     framebuffer_info.layers = 1;
@@ -277,7 +358,7 @@ bool VulkanPresenter::create_swapchain(VkExtent2D size) {
       return false;
     }
   }
-  return sprites_.CreatePipeline(render_pass_);
+  return sprites_.CreatePipeline(render_pass_, attachment.samples);
 }
 
 void VulkanPresenter::record_frame(const Frame& frame, std::span<const DrawCommand> draws) const {

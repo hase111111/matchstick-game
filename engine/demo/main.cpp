@@ -15,7 +15,10 @@ int main(int argc, char** argv) {
   auto game = std::make_unique<DemoGame>(smoke_test);
   const auto* demo = game.get();
   sunny::SunnyEngine engine(std::move(game));
-  if (!engine.Initialize({L"Sunny Engine", 960, 540})) {
+  if (!engine.Initialize({.title = L"Sunny Engine",
+                          .width = DemoGame::kWidth,
+                          .height = DemoGame::kHeight,
+                          .msaa_4x = true})) {
     return 1;
   }
 

@@ -21,18 +21,21 @@
 
 class DemoGame final : public sunny::IGameBase {
  public:
+  static constexpr sunny::int32 kWidth = 1600;
+  static constexpr sunny::int32 kHeight = 900;
+
   explicit DemoGame(bool smoke_test) : smoke_test_(smoke_test) {}
 
   bool OnStart(sunny::ResourceLoader& resources, sunny::AudioContext& audio) override {
-    auto checker = resources.LoadTexture("assets/checker.png");
+    auto checker = resources.LoadTexture("assets/checker.png", sunny::TextureFilter::kNearest);
     match_pixels_ = sunny::LoadPng("assets/match.png");
     if (!checker || !match_pixels_) {
       return false;
     }
-    auto match = resources.LoadTexture(match_pixels_->View());
-    auto japanese = resources.LoadFont(kJapanese);
-    auto chinese = resources.LoadFont(kChinese);
-    auto korean = resources.LoadFont(kKorean);
+    auto match = resources.LoadTexture(match_pixels_->View(), sunny::TextureFilter::kLinear);
+    auto japanese = resources.LoadFont(kJapanese, sunny::TextureFilter::kLinear);
+    auto chinese = resources.LoadFont(kChinese, sunny::TextureFilter::kLinear);
+    auto korean = resources.LoadFont(kKorean, sunny::TextureFilter::kLinear);
     auto loop_sound = resources.LoadSound("assets/op.mp3");
     auto effect_sound = resources.LoadSound("assets/selecting2.mp3");
     if (!match || !japanese || !chinese || !korean || !loop_sound || !effect_sound) {
@@ -104,46 +107,49 @@ class DemoGame final : public sunny::IGameBase {
     for (size_t index = 0; index < matches_.size(); ++index) {
       const bool highlighted = index + 1 == selected_;
       matches_[index].opacity = highlighted ? 1.0f : 0.65f;
-      matches_[index].scale_x = matches_[index].scale_y = highlighted ? 3.3f : 3.0f;
+      matches_[index].scale_x = matches_[index].scale_y = Scale(highlighted ? 6.6f : 6.0f);
     }
   }
 
   void OnDraw(sunny::DrawContext& draw) override {
-    sunny::Rectangle{{40, 60}, 340, 290}.Draw(draw, {0.045f, 0.08f, 0.14f});
-    sunny::Rectangle{{55, 400}, 64, 46}.Draw(draw, {0.16f, 0.62f, 0.81f});
-    sunny::Line{{146, 445}, {215, 401}}.Draw(draw, 5, {0.34f, 0.8f, 0.48f});
-    sunny::Triangle{{244, 446}, {280, 397}, {318, 446}}.Draw(draw, {1.0f, 0.58f, 0.16f});
+    sunny::Rectangle{Point(80, 120), Scale(680), Scale(580)}.Draw(draw, {0.045f, 0.08f, 0.14f});
+    sunny::Rectangle{Point(110, 800), Scale(128), Scale(92)}.Draw(draw, {0.16f, 0.62f, 0.81f});
+    sunny::Line{Point(292, 890), Point(430, 802)}.Draw(draw, Scale(10), {0.34f, 0.8f, 0.48f});
+    sunny::Triangle{Point(488, 892), Point(560, 794), Point(636, 892)}
+        .Draw(draw, {1.0f, 0.58f, 0.16f});
 
-    constexpr float kFrameThickness = 4.0f;
-    sunny::Circle::Create({87, 500}, 24).DrawFrame(draw, kFrameThickness, {0.34f, 0.8f, 0.48f});
-    sunny::Rectangle::Create({149, 477}, 64, 46)
-        .DrawFrame(draw, kFrameThickness, {0.16f, 0.62f, 0.81f});
-    sunny::Triangle::Create({244, 523}, {280, 474}, {318, 523})
-        .DrawFrame(draw, kFrameThickness, {1.0f, 0.58f, 0.16f});
-    sunny::Arc::Create({360, 500}, 24, -std::numbers::pi_v<float> / 2.0f,
+    const float frame_thickness = Scale(8);
+    sunny::Circle::Create(Point(174, 1000), Scale(48))
+        .DrawFrame(draw, frame_thickness, {0.34f, 0.8f, 0.48f});
+    sunny::Rectangle::Create(Point(298, 954), Scale(128), Scale(92))
+        .DrawFrame(draw, frame_thickness, {0.16f, 0.62f, 0.81f});
+    sunny::Triangle::Create(Point(488, 1046), Point(560, 948), Point(636, 1046))
+        .DrawFrame(draw, frame_thickness, {1.0f, 0.58f, 0.16f});
+    sunny::Arc::Create(Point(720, 1000), Scale(48), -std::numbers::pi_v<float> / 2.0f,
                        1.5f * std::numbers::pi_v<float>)
-        .Draw(draw, kFrameThickness, {0.77f, 0.60f, 1.0f});
+        .Draw(draw, frame_thickness, {0.77f, 0.60f, 1.0f});
 
     const std::array fonts{japanese_.get(), chinese_.get(), korean_.get()};
     for (size_t index = 0; index < fonts.size(); ++index) {
-      const float top = 90 + 80 * index;
-      fonts[index]->Draw(draw, kSamples[index], {62, top});
-      const float y = top + metrics_[index].height + 5;
-      sunny::Line{{62, y}, {62 + metrics_[index].width, y}}.Draw(draw, 2, {0.35f, 0.78f, 1.0f});
+      const auto origin = Point(124, 180 + 160 * index);
+      fonts[index]->Draw(draw, kSamples[index], origin);
+      const float y = origin.y + metrics_[index].height + Scale(10);
+      sunny::Line{{origin.x, y}, {origin.x + metrics_[index].width, y}}
+          .Draw(draw, Scale(4), {0.35f, 0.78f, 1.0f});
     }
 
-    checker_->Draw(draw, {650, 250, 7, 7});
-    sunny::Rectangle{{460, 310}, 420, 42}.Draw(draw, {0.06f, 0.10f, 0.17f, 0.95f});
+    checker_->Draw(draw, {Scale(1300), Scale(500), Scale(14), Scale(14)});
+    sunny::Rectangle{Point(920, 620), Scale(840), Scale(84)}.Draw(draw, {0.06f, 0.10f, 0.17f, 0.95f});
     const std::wstring_view message = kMessages[selected_];
-    japanese_->Draw(draw, message, {473, 313});
+    japanese_->Draw(draw, message, Point(946, 626));
     if (smoke_test_) {
       drew_initial_message_ |= message == kMessages[0];
       drew_selected_message_ |= message == kMessages[kSecondMatch];
     }
-    japanese_->Draw(draw, L"Space: BGM   Enter: 効果音   ↑↓: 音量", {430, 380});
+    japanese_->Draw(draw, L"Space: BGM   Enter: 効果音   ↑↓: 音量", Point(860, 760));
     const auto audio_status = std::wstring(loop_.IsPlaying() ? L"BGM 再生中   " : L"BGM 停止中   ") +
                               std::to_wstring(volume_percent_) + L"%";
-    japanese_->Draw(draw, audio_status, {430, 420});
+    japanese_->Draw(draw, audio_status, Point(860, 840));
     for (const auto& placement : matches_) {
       match_->Draw(draw, placement);
     }
@@ -154,6 +160,10 @@ class DemoGame final : public sunny::IGameBase {
   bool PlayedSoundOnUpdate() const { return played_sound_on_update_; }
 
  private:
+  // 1920×1080 で定義したレイアウトをデモの論理解像度に合わせる。
+  static constexpr float Scale(float value) { return value * (kWidth / 1920.0f); }
+  static constexpr sunny::Vector2 Point(float x, float y) { return {Scale(x), Scale(y)}; }
+
   bool VerifyAudio(sunny::AudioContext& audio) const {
     auto loop = loop_sound_->Play(audio, {.loop = true, .volume = 0.0f});
     auto once = loop_sound_->Play(audio, {.volume = 0.0f});
@@ -220,9 +230,9 @@ class DemoGame final : public sunny::IGameBase {
   static constexpr size_t kFirstMatch = 1;
   static constexpr size_t kSecondMatch = 2;
   // TextStyle は文字列を所有するため、静的な定数として保持する。
-  inline static const sunny::TextStyle kJapanese{L"Yu Gothic UI", L"ja-JP", 30};
-  inline static const sunny::TextStyle kChinese{L"Microsoft YaHei UI", L"zh-CN", 30};
-  inline static const sunny::TextStyle kKorean{L"Malgun Gothic", L"ko-KR", 30};
+  inline static const sunny::TextStyle kJapanese{L"Yu Gothic UI", L"ja-JP", Scale(60)};
+  inline static const sunny::TextStyle kChinese{L"Microsoft YaHei UI", L"zh-CN", Scale(60)};
+  inline static const sunny::TextStyle kKorean{L"Malgun Gothic", L"ko-KR", Scale(60)};
   static constexpr std::array<std::wstring_view, 3> kSamples{
       L"日本語の文字表示", L"简体中文文字显示", L"한국어 텍스트 표시"};
   static constexpr std::array<std::wstring_view, 3> kMessages{
@@ -245,7 +255,7 @@ class DemoGame final : public sunny::IGameBase {
   std::shared_ptr<sunny::Font> korean_;
   std::array<sunny::TextMetrics, 3> metrics_{};
   std::array<sunny::TexturePlacement, 2> matches_{{
-      {640, 260, 3, 3, -std::numbers::pi_v<float> / 4.0f, 1.0f},
-      {795, 270, 3, 3, std::numbers::pi_v<float> / 8.0f, 0.65f},
+      {Scale(1280), Scale(520), Scale(6), Scale(6), -std::numbers::pi_v<float> / 4.0f, 1.0f},
+      {Scale(1590), Scale(540), Scale(6), Scale(6), std::numbers::pi_v<float> / 8.0f, 0.65f},
   }};
 };

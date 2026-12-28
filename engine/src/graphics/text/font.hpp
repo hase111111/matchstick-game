@@ -7,6 +7,7 @@
 #include <string_view>
 
 #include "core/vector2.hpp"
+#include "graphics/image/texture_filter.hpp"
 #include "text_style.hpp"
 
 namespace sunny {
@@ -25,7 +26,7 @@ class Font {
 
  private:
   friend class ResourceLoader;
-  explicit Font(const TextStyle& style);
+  Font(const TextStyle& style, TextureFilter filter);
   struct State;
   std::unique_ptr<State> state_;
 };

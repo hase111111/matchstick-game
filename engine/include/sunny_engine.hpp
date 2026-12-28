@@ -18,6 +18,7 @@
 #include "graphics/geometry/triangle.hpp"
 #include "graphics/image/png_image.hpp"
 #include "graphics/image/texture.hpp"
+#include "graphics/image/texture_filter.hpp"
 #include "graphics/image/texture_placement.hpp"
 #include "graphics/image/texture_view.hpp"
 #include "graphics/text/font.hpp"

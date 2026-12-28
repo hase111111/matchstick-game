@@ -22,15 +22,17 @@ std::optional<std::shared_ptr<Sound>> ResourceLoader::LoadSound(const std::files
   return std::shared_ptr<Sound>(new Sound(std::move(decoded)));
 }
 
-std::optional<std::shared_ptr<Texture>> ResourceLoader::LoadTexture(const std::filesystem::path& path) {
+std::optional<std::shared_ptr<Texture>> ResourceLoader::LoadTexture(
+    const std::filesystem::path& path, TextureFilter filter) {
   auto image = LoadPng(path);
   if (!image) {
     return std::nullopt;
   }
-  return std::shared_ptr<Texture>(new Texture(std::move(*image)));
+  return std::shared_ptr<Texture>(new Texture(std::move(*image), filter));
 }
 
-std::optional<std::shared_ptr<Texture>> ResourceLoader::LoadTexture(TextureView texture) {
+std::optional<std::shared_ptr<Texture>> ResourceLoader::LoadTexture(
+    TextureView texture, TextureFilter filter) {
   const uint64 pixels = static_cast<uint64>(texture.width) * texture.height;
   if (pixels == 0 || pixels > std::numeric_limits<std::size_t>::max() / 4 ||
       texture.pixels.size() != pixels * 4) {
@@ -38,14 +40,15 @@ std::optional<std::shared_ptr<Texture>> ResourceLoader::LoadTexture(TextureView 
     return std::nullopt;
   }
   return std::shared_ptr<Texture>(new Texture(
-      {texture.width, texture.height, {texture.pixels.begin(), texture.pixels.end()}}));
+      {texture.width, texture.height, {texture.pixels.begin(), texture.pixels.end()}}, filter));
 }
 
-std::optional<std::shared_ptr<Font>> ResourceLoader::LoadFont(const TextStyle& style) {
+std::optional<std::shared_ptr<Font>> ResourceLoader::LoadFont(
+    const TextStyle& style, TextureFilter filter) {
   if (!MeasureText(L"M", style)) {
     return std::nullopt;
   }
-  return std::shared_ptr<Font>(new Font(style));
+  return std::shared_ptr<Font>(new Font(style, filter));
 }
 
 }  // namespace sunny

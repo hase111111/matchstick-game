@@ -5,6 +5,7 @@
 
 #include <memory>
 
+#include "texture_filter.hpp"
 #include "texture_placement.hpp"
 
 namespace sunny {
@@ -23,8 +24,9 @@ class Texture {
 
  private:
   friend class ResourceLoader;
-  explicit Texture(PngImage image);
+  Texture(PngImage image, TextureFilter filter);
   std::shared_ptr<const PngImage> image_;
+  TextureFilter filter_;
 };
 
 }  // namespace sunny

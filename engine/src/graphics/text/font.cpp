@@ -21,10 +21,11 @@ struct Font::State {
   };
 
   TextStyle style;
+  TextureFilter filter;
   std::list<CachedText> cache;
 };
 
-Font::Font(const TextStyle& style) : state_(new State{style, {}}) {}
+Font::Font(const TextStyle& style, TextureFilter filter) : state_(new State{style, filter, {}}) {}
 Font::~Font() = default;
 
 void Font::Draw(DrawContext& draw, std::wstring_view text, Vector2 top_left) const {
@@ -57,7 +58,8 @@ void Font::Draw(DrawContext& draw, std::wstring_view text, Vector2 top_left) con
   draw.commands_.emplace_back(TextureDraw{
       entry.image,
       {top_left.x - entry.origin.x + entry.image->width * 0.5f,
-       top_left.y - entry.origin.y + entry.image->height * 0.5f}});
+       top_left.y - entry.origin.y + entry.image->height * 0.5f},
+      state_->filter});
 }
 
 }  // namespace sunny

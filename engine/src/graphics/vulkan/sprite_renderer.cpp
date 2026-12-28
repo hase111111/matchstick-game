@@ -59,7 +59,8 @@ bool SpriteRenderer::Initialize(VkPhysicalDevice physical, VkDevice device, VkQu
                                 VkCommandBuffer commands) {
   device_ = device;
   constexpr uint8 white[]{255, 255, 255, 255};
-  return CreateDescriptors() && CreateTexture(physical, queue, commands, {1, 1, white}, white_);
+  return CreateDescriptors() &&
+         CreateTexture(physical, queue, commands, {1, 1, white}, nearest_sampler_, white_);
 }
 
 bool SpriteRenderer::Prepare(VkPhysicalDevice physical, VkQueue queue, VkCommandBuffer commands,
@@ -81,7 +82,10 @@ bool SpriteRenderer::Prepare(VkPhysicalDevice physical, VkQueue queue, VkCommand
     auto [it, inserted] = textures_.try_emplace(texture->image.get());
     if (inserted) {
       it->second.source = texture->image;
-      if (!CreateTexture(physical, queue, commands, texture->image->View(), it->second)) {
+      const auto sampler = texture->filter == TextureFilter::kLinear ? linear_sampler_ : nearest_sampler_;
+      if (!CreateTexture(physical, queue, commands, texture->image->View(), sampler, it->second)) {
+        DestroyTexture(it->second);
+        textures_.erase(it);
         return false;
       }
     }
@@ -184,7 +188,12 @@ bool SpriteRenderer::CreateDescriptors() {
   sampler_info.addressModeU = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
   sampler_info.addressModeV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
   sampler_info.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
-  if (!Check(vkCreateSampler(device_, &sampler_info, nullptr, &sampler_), "Creating texture sampler")) {
+  if (!Check(vkCreateSampler(device_, &sampler_info, nullptr, &nearest_sampler_), "Creating nearest sampler")) {
+    return false;
+  }
+  sampler_info.magFilter = VK_FILTER_LINEAR;
+  sampler_info.minFilter = VK_FILTER_LINEAR;
+  if (!Check(vkCreateSampler(device_, &sampler_info, nullptr, &linear_sampler_), "Creating linear sampler")) {
     return false;
   }
   VkDescriptorSetLayoutBinding binding{};
@@ -209,7 +218,7 @@ bool SpriteRenderer::CreateDescriptors() {
 }
 
 bool SpriteRenderer::CreateTexture(VkPhysicalDevice physical, VkQueue queue, VkCommandBuffer commands,
-                                   TextureView source, Texture& texture) {
+                                   TextureView source, VkSampler sampler, Texture& texture) {
   VkPhysicalDeviceProperties properties{};
   vkGetPhysicalDeviceProperties(physical, &properties);
   const auto limit = properties.limits.maxImageDimension2D;
@@ -246,7 +255,7 @@ bool SpriteRenderer::CreateTexture(VkPhysicalDevice physical, VkQueue queue, VkC
   if (!Check(vkAllocateDescriptorSets(device_, &alloc, &texture.descriptor), "Allocating texture descriptor")) {
     return false;
   }
-  const VkDescriptorImageInfo image{sampler_, texture.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+  const VkDescriptorImageInfo image{sampler, texture.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
   VkWriteDescriptorSet write{};
   write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
   write.dstSet = texture.descriptor;
@@ -257,7 +266,7 @@ bool SpriteRenderer::CreateTexture(VkPhysicalDevice physical, VkQueue queue, VkC
   return true;
 }
 
-bool SpriteRenderer::CreatePipeline(VkRenderPass pass) {
+bool SpriteRenderer::CreatePipeline(VkRenderPass pass, VkSampleCountFlagBits sample_count) {
   VkShaderModuleCreateInfo shader{};
   shader.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
   shader.codeSize = sizeof(vertex_code);
@@ -294,7 +303,7 @@ bool SpriteRenderer::CreatePipeline(VkRenderPass pass) {
     raster.lineWidth = 1.0f;
     VkPipelineMultisampleStateCreateInfo samples{};
     samples.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
-    samples.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
+    samples.rasterizationSamples = sample_count;
     VkPipelineColorBlendAttachmentState blend{};
     blend.blendEnable = VK_TRUE;
     blend.srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA;
@@ -407,7 +416,8 @@ void SpriteRenderer::Shutdown() {
     DestroyTexture(white_);
     vkDestroyPipelineLayout(device_, pipeline_layout_, nullptr);
     vkDestroyDescriptorSetLayout(device_, descriptor_layout_, nullptr);
-    vkDestroySampler(device_, sampler_, nullptr);
+    vkDestroySampler(device_, linear_sampler_, nullptr);
+    vkDestroySampler(device_, nearest_sampler_, nullptr);
   }
 }
 

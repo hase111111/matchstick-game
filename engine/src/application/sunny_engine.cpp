@@ -70,6 +70,8 @@ bool VerifyInput(HWND window, Win32Input& input, TexturePlacement target, const 
   const auto x = std::lround(viewport.x + target.x * viewport.scale);
   const auto y = std::lround(viewport.y + target.y * viewport.scale);
   const auto position = MAKELPARAM(x, y);
+  // クライアント座標を整数画素に丸めたときの誤差を論理座標に換算する。
+  const float position_tolerance = 0.501f / viewport.scale;
   SendMessageW(window, WM_LBUTTONDOWN, MK_LBUTTON, position);
   SendMessageW(window, WM_KEYDOWN, 'A', 0);
   SendMessageW(window, WM_KEYDOWN, 'A', 0);
@@ -81,8 +83,8 @@ bool VerifyInput(HWND window, Win32Input& input, TexturePlacement target, const 
     const auto& key = snapshot.keyboard(Key::kA);
     if (updates == 0) {
       valid = mouse.down && mouse.pressed && mouse.press_position &&
-              std::abs(mouse.press_position->x - target.x) < 1.0f &&
-              std::abs(mouse.press_position->y - target.y) < 1.0f &&
+              std::abs(mouse.press_position->x - target.x) <= position_tolerance &&
+              std::abs(mouse.press_position->y - target.y) <= position_tolerance &&
               key.down && key.pressed;
     } else if (updates == 1) {
       valid &= mouse.down && !mouse.pressed && key.down && !key.pressed;
@@ -140,6 +142,7 @@ int32 RunWindow(VulkanPresenter& presenter, HWND window, Win32Input& input,
       return 1;
     }
     std::puts("Sunny Engine passed presentation, resize, restore, and fixed-step input checks.");
+    std::printf("Color attachment samples: %d.\n", presenter.uses_4x_msaa() ? 4 : 1);
     return 0;
   }
 
@@ -180,11 +183,11 @@ int32 RunWindow(VulkanPresenter& presenter, HWND window, Win32Input& input,
 struct SunnyEngine::State {
   enum class Phase { kReady, kRunning, kFinished };
 
-  State(int32 width, int32 height)
+  State(int32 width, int32 height, bool msaa_4x)
       : input(static_cast<float>(width), static_cast<float>(height)),
         surface(std::make_unique<VulkanSurface>()),
         presenter(std::make_unique<VulkanPresenter>(
-            *surface, VkExtent2D{static_cast<uint32>(width), static_cast<uint32>(height)})) {}
+            *surface, VkExtent2D{static_cast<uint32>(width), static_cast<uint32>(height)}, msaa_4x)) {}
 
   ~State() {
     // 描画側、Vulkan サーフェス、Win32 ウィンドウの順に解放する。
@@ -219,9 +222,13 @@ bool SunnyEngine::Initialize(const WindowConfig& config) {
     std::fputs("The logical screen dimensions must be positive.\n", stderr);
     return false;
   }
+  if (config.client_width < 0 || config.client_height < 0) {
+    std::fputs("The initial client dimensions must not be negative.\n", stderr);
+    return false;
+  }
 
   // エンジンの状態を作り、入力メッセージを受け取る WindowProc をウィンドウクラスに登録する。
-  auto state = std::make_unique<State>(config.width, config.height);
+  auto state = std::make_unique<State>(config.width, config.height, config.msaa_4x);
   WNDCLASSW window_class{};
   window_class.lpfnWndProc = WindowProc;
   window_class.hInstance = state->application;
@@ -235,7 +242,8 @@ bool SunnyEngine::Initialize(const WindowConfig& config) {
 
   // クライアント領域が指定サイズになるよう外枠の寸法を求め、ウィンドウを作成する。
   constexpr DWORD style = WS_OVERLAPPEDWINDOW;
-  RECT bounds{0, 0, config.width, config.height};
+  RECT bounds{0, 0, config.client_width == 0 ? config.width : config.client_width,
+              config.client_height == 0 ? config.height : config.client_height};
   AdjustWindowRect(&bounds, style, FALSE);
   state->window = CreateWindowExW(
     0, kWindowClassName, config.title.c_str(), style, CW_USEDEFAULT, CW_USEDEFAULT,
