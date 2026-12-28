@@ -11,6 +11,7 @@
 #include "core/integer_types.hpp"
 #include "core/vector2.hpp"
 #include "graphics/color.hpp"
+#include "graphics/geometry/arc.hpp"
 #include "graphics/geometry/circle.hpp"
 #include "graphics/geometry/line.hpp"
 #include "graphics/geometry/rectangle.hpp"

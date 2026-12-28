@@ -120,6 +120,9 @@ class DemoGame final : public sunny::IGameBase {
         .DrawFrame(draw, kFrameThickness, {0.16f, 0.62f, 0.81f});
     sunny::Triangle::Create({244, 523}, {280, 474}, {318, 523})
         .DrawFrame(draw, kFrameThickness, {1.0f, 0.58f, 0.16f});
+    sunny::Arc::Create({360, 500}, 24, -std::numbers::pi_v<float> / 2.0f,
+                       1.5f * std::numbers::pi_v<float>)
+        .Draw(draw, kFrameThickness, {0.77f, 0.60f, 1.0f});
 
     const std::array fonts{japanese_.get(), chinese_.get(), korean_.get()};
     for (size_t index = 0; index < fonts.size(); ++index) {
