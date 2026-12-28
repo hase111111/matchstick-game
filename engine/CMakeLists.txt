@@ -25,6 +25,7 @@ add_library(sunny_engine STATIC
   src/graphics/image/texture.cpp
   src/graphics/geometry/arc.cpp
   src/graphics/geometry/circle.cpp
+  src/graphics/geometry/intersects.cpp
   src/graphics/geometry/line.cpp
   src/graphics/geometry/rectangle.cpp
   src/graphics/geometry/triangle.cpp

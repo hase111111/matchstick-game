@@ -8,8 +8,13 @@
 
 #include "draw_frame.hpp"
 #include "graphics/draw_context.hpp"
+#include "intersects.hpp"
 
 namespace sunny {
+
+bool Triangle::Contain(Vector2 point) const {
+  return Intersects(point, *this);
+}
 
 void Triangle::Draw(DrawContext& draw, Color color) const {
   draw.commands_.emplace_back(TriangleDraw{*this, color});

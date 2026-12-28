@@ -9,6 +9,7 @@
 #include <numbers>
 
 #include "draw_frame.hpp"
+#include "intersects.hpp"
 #include "triangle.hpp"
 
 namespace sunny {
@@ -18,6 +19,10 @@ constexpr std::size_t kSegments = 64;
 constexpr float kAngleStep = 2.0f * std::numbers::pi_v<float> / kSegments;
 
 }  // namespace
+
+bool Circle::Contain(Vector2 point) const {
+  return Intersects(point, *this);
+}
 
 void Circle::Draw(DrawContext& draw, Color color) const {
   if (!std::isfinite(radius) || radius <= 0.0f) {

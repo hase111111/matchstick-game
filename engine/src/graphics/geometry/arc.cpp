@@ -8,9 +8,14 @@
 #include <numbers>
 
 #include "circle.hpp"
+#include "intersects.hpp"
 #include "triangle.hpp"
 
 namespace sunny {
+
+bool Arc::Contain(Vector2 point) const {
+  return Intersects(point, *this);
+}
 
 void Arc::Draw(DrawContext& draw, float thickness, Color color) const {
   if (!std::isfinite(radius) || radius <= 0.0f ||

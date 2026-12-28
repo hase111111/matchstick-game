@@ -32,6 +32,9 @@ struct Rectangle {
     return Create(top_left, size.x, size.y);
   }
 
+  //! @brief 点が境界を含む長方形の内部にあるかを判定する。
+  [[nodiscard]] bool Contain(Vector2 point) const;
+
   void Draw(DrawContext& draw, Color color) const;
 
   //! @brief 図形の内側に枠を描画する。枠で内部が埋まる場合は塗りつぶす。

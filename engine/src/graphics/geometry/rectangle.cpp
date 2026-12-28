@@ -7,9 +7,14 @@
 #include <cmath>
 
 #include "draw_frame.hpp"
+#include "intersects.hpp"
 #include "triangle.hpp"
 
 namespace sunny {
+
+bool Rectangle::Contain(Vector2 point) const {
+  return Intersects(point, *this);
+}
 
 void Rectangle::Draw(DrawContext& draw, Color color) const {
   const Vector2 top_right{top_left.x + width, top_left.y};

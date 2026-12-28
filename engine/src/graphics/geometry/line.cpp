@@ -5,6 +5,7 @@
 
 #include <cmath>
 
+#include "intersects.hpp"
 #include "triangle.hpp"
 
 namespace sunny {
@@ -12,6 +13,10 @@ namespace sunny {
 Line Line::Create(Vector2 start, float length, float angle_radians) {
   const Vector2 direction{std::cos(angle_radians), std::sin(angle_radians)};
   return Create(start, start + length * direction);
+}
+
+bool Line::Contain(Vector2 point) const {
+  return Intersects(point, *this);
 }
 
 void Line::Draw(DrawContext& draw, float thickness, Color color) const {

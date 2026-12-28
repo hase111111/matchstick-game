@@ -13,6 +13,7 @@
 #include "graphics/color.hpp"
 #include "graphics/geometry/arc.hpp"
 #include "graphics/geometry/circle.hpp"
+#include "graphics/geometry/intersects.hpp"
 #include "graphics/geometry/line.hpp"
 #include "graphics/geometry/rectangle.hpp"
 #include "graphics/geometry/triangle.hpp"

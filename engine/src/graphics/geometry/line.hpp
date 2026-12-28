@@ -28,6 +28,9 @@ struct Line {
   //! @return 指定した始点から角度の方向へ伸びる線分。
   [[nodiscard]] static Line Create(Vector2 start, float length, float angle_radians);
 
+  //! @brief 点が端点を含む線分上にあるかを判定する。描画時の線幅は含まない。
+  [[nodiscard]] bool Contain(Vector2 point) const;
+
   void Draw(DrawContext& draw, float thickness, Color color) const;
 
   Vector2 start{};

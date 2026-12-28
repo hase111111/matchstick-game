@@ -31,6 +31,9 @@ struct Arc {
   //! @param[in] color 円弧の色。
   void Draw(DrawContext& draw, float thickness, Color color) const;
 
+  //! @brief 点が端点を含む円弧上にあるかを判定する。描画時の線幅は含まない。
+  [[nodiscard]] bool Contain(Vector2 point) const;
+
   Vector2 center{};
   float radius{};
   float start_radians{};
